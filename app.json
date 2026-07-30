@@ -2,14 +2,14 @@
   "expo": {
     "name": "GBTF App",
     "slug": "gbtf-app",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#7B2DAD",
     "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#000000"
+      "backgroundColor": "#7B2DAD",
+      "resizeMode": "contain"
     },
     "android": {
       "package": "com.gbtf.app",
@@ -17,8 +17,16 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#000000"
       },
-      "permissions": ["INTERNET"]
+      "permissions": [
+        "INTERNET"
+      ]
     },
-    "plugins": []
+    "plugins": [],
+    "extra": {
+      "eas": {
+        "projectId": "6df60bb0-a748-479e-bdbb-fb6ffd077172"
+      }
+    },
+    "owner": "ntarerodgerz"
   }
 }

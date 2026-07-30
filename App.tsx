@@ -1,26 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Platform,
-  StatusBar,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import type { WebViewNavigation } from 'react-native-webview';
-import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 
 const FORM_URL = 'https://app.jotform.com/242156829331558';
 
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 export default function App() {
   const webRef = useRef<WebView>(null);
-  const [loading, setLoading] = useState(true);
+  const readyRef = useRef(false);
+  const [progress, setProgress] = useState(0);
   const [canGoBack, setCanGoBack] = useState(false);
 
-  const onNavChange = useCallback((nav: WebViewNavigation) => {
-    setCanGoBack(nav.canGoBack);
+  const showApp = () => {
+    if (readyRef.current) return;
+    readyRef.current = true;
+    void SplashScreen.hideAsync();
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(showApp, 2000);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -36,49 +37,53 @@ export default function App() {
   }, [canGoBack]);
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <ExpoStatusBar style="light" />
-        <StatusBar barStyle="light-content" backgroundColor="#000000" />
-        <WebView
-          ref={webRef}
-          source={{ uri: FORM_URL }}
-          onNavigationStateChange={onNavChange}
-          onLoadStart={() => setLoading(true)}
-          onLoadEnd={() => setLoading(false)}
-          startInLoadingState
-          javaScriptEnabled
-          domStorageEnabled
-          sharedCookiesEnabled
-          thirdPartyCookiesEnabled
-          allowsBackForwardNavigationGestures
-          setSupportMultipleWindows={false}
-          originWhitelist={['https://*', 'http://*']}
-          style={styles.webview}
-        />
-        {loading && (
-          <View style={styles.loader} pointerEvents="none">
-            <ActivityIndicator size="large" color="#F59E0B" />
-          </View>
-        )}
-      </SafeAreaView>
-    </SafeAreaProvider>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#7B2DAD" />
+      {progress > 0 && progress < 1 ? (
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
+        </View>
+      ) : null}
+      <WebView
+        ref={webRef}
+        source={{ uri: FORM_URL }}
+        style={styles.webview}
+        onLoadProgress={({ nativeEvent }) => {
+          setProgress(nativeEvent.progress);
+          if (nativeEvent.progress >= 0.25) showApp();
+        }}
+        onLoadEnd={() => {
+          setProgress(1);
+          showApp();
+        }}
+        onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
+        javaScriptEnabled
+        domStorageEnabled
+        cacheEnabled
+        cacheMode="LOAD_DEFAULT"
+        setSupportMultipleWindows={false}
+        originWhitelist={['https://*']}
+        userAgent="Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   webview: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
   },
-  loader: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#000000',
+  progressTrack: {
+    height: 3,
+    backgroundColor: '#E9D5FF',
+  },
+  progressFill: {
+    height: 3,
+    backgroundColor: '#F59E0B',
   },
 });
