@@ -1,28 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import * as SplashScreen from 'expo-splash-screen';
 
 const FORM_URL = 'https://app.jotform.com/242156829331558';
 
-SplashScreen.preventAutoHideAsync().catch(() => {});
-
 export default function App() {
   const webRef = useRef<WebView>(null);
-  const readyRef = useRef(false);
   const [progress, setProgress] = useState(0);
   const [canGoBack, setCanGoBack] = useState(false);
-
-  const showApp = () => {
-    if (readyRef.current) return;
-    readyRef.current = true;
-    void SplashScreen.hideAsync();
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(showApp, 2000);
-    return () => clearTimeout(timer);
-  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -48,14 +33,8 @@ export default function App() {
         ref={webRef}
         source={{ uri: FORM_URL }}
         style={styles.webview}
-        onLoadProgress={({ nativeEvent }) => {
-          setProgress(nativeEvent.progress);
-          if (nativeEvent.progress >= 0.25) showApp();
-        }}
-        onLoadEnd={() => {
-          setProgress(1);
-          showApp();
-        }}
+        onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
+        onLoadEnd={() => setProgress(1)}
         onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
         javaScriptEnabled
         domStorageEnabled
