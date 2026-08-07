@@ -5,7 +5,7 @@ import { WebView } from 'react-native-webview';
 import type { WebViewNavigation } from 'react-native-webview';
 
 const FORM_URL = 'https://app.jotform.com/242156829331558';
-const STATUS_BAR_COLOR = '#7B2DAD';
+const STATUS_BAR_COLOR = '#FFFFFF';
 
 /** Force JotForm menu links and window.open() to stay in the same WebView. */
 const POPUP_PATCH = `
@@ -75,7 +75,7 @@ function AppContent() {
     <View style={styles.root}>
       <View style={[styles.statusBarFill, { height: topInset, backgroundColor: STATUS_BAR_COLOR }]} />
       <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-        <StatusBar barStyle="light-content" backgroundColor={STATUS_BAR_COLOR} translucent={false} />
+        <StatusBar barStyle="dark-content" backgroundColor={STATUS_BAR_COLOR} translucent={false} />
         {progress > 0 && progress < 1 ? (
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
