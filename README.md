@@ -29,3 +29,16 @@ npm run build:apk
 ```
 
 The APK installs directly on Android (no Play Store required).
+
+## Google Play
+
+Play Store needs an Android App Bundle, not the test APK:
+
+```bash
+npm run build:android
+```
+
+Store listing copy is in `store/listing.md`.
+Privacy policy: https://ntarerodgerz-web.github.io/gbtf-app/privacy.html
+
+Package name: `com.gbtf.app`
