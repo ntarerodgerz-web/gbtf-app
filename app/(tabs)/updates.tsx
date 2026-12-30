@@ -2,15 +2,15 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
+import { Empty } from "../../src/components/ReviewUi";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
 import { api } from "../../src/lib/api";
-import { useLocaleStore } from "../../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
 import { colors, spacing } from "../../src/theme";
 
 export default function UpdatesScreen() {
   const router = useRouter();
   const language = useLocaleStore((state) => state.language);
-  const translate = useLocaleStore((state) => state.t);
   const [posts, setPosts] = useState<Awaited<ReturnType<typeof api.publicHome>>["posts"]>([]);
 
   const loadPosts = useCallback(() => {
@@ -25,6 +25,8 @@ export default function UpdatesScreen() {
       )
       .catch(() => undefined);
   }, [language]);
+
+  useTranslationsReady(loadPosts);
 
   useFocusEffect(
     useCallback(() => {
@@ -44,15 +46,15 @@ export default function UpdatesScreen() {
           </Pressable>
         ))
       ) : (
-        <Text style={styles.meta}>{translate("No public items in this section yet.")}</Text>
+        <Empty text="No public items in this section yet." />
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 6 },
-  title: { color: colors.text, fontWeight: "700" },
-  body: { color: colors.muted, lineHeight: 20 },
+  card: { backgroundColor: colors.white, borderRadius: 10, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 6 },
+  title: { color: colors.text, fontWeight: "600", fontSize: 15, lineHeight: 21 },
+  body: { color: colors.muted, fontSize: 14, lineHeight: 21 },
   meta: { color: colors.muted, fontSize: 13 },
 });

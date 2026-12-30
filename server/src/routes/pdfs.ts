@@ -3,6 +3,7 @@ import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { canCountersign } from "../lib/representatives.js";
+import { reportScope, scopedWhere } from "../lib/reportAccess.js";
 import { buildContractPdf, buildFaithPdf, buildPaymentReceiptPdf, buildReportPdf } from "../lib/pdf.js";
 
 export const pdfsRouter = Router();
@@ -17,12 +18,9 @@ function sendPdf(res: { setHeader: (name: string, value: string) => void; send: 
 
 pdfsRouter.get("/reports/:id", async (req: AuthedRequest, res, next) => {
   try {
-    const report = await prisma.report.findFirst({ where: { id: String(req.params.id), deletedAt: null } });
+    const scope = await reportScope(req.auth!);
+    const report = await prisma.report.findFirst({ where: scopedWhere(scope, { id: String(req.params.id) }), select: { id: true } });
     if (!report) throw new AppError(404, "NOT_FOUND", "Report not found.");
-    const admin = req.auth!.roles.includes("super_administrator") || req.auth!.permissions.includes("reports.view_scope");
-    if (report.userId !== req.auth!.sub && !admin) {
-      throw new AppError(403, "FORBIDDEN", "You do not have permission to do that.");
-    }
     const file = await buildReportPdf(report.id);
     if (!file) throw new AppError(404, "NOT_FOUND", "Report not found.");
     sendPdf(res, file);

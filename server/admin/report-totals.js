@@ -1,0 +1,411 @@
+// Filterable totals report and report sheet inside Reports Management.
+(() => {
+  const dims = [["continent", "Continent"], ["region", "Region"], ["country", "Country"], ["person", "Planter / Reporter"], ["church", "Church"]];
+  const textCols = [["date", "Date"], ["role", "Role"], ["continent", "Continent"], ["region", "Region"], ["country", "Country"], ["person", "Name"], ["church", "Church"], ["coursesCovered", "Courses Covered"], ["contact", "Contact"]];
+  const countCols = ["saved", "baptized", "totalTrainers", "newTrainers", "totalChurches", "newChurches", "courses", "students"];
+  const kindNames = { named: "Saved periods", quarter: "Quarters", half: "Half-years", year: "Years", month: "Months" };
+  const chartSets = {
+    saved: [["saved", "#4285F4", "Saved"], ["baptized", "#EA4335", "Baptized"]],
+    totalTrainers: [["totalTrainers", "#674EA7", "Total Trainers"], ["newTrainers", "#F1A208", "New Trainers"]],
+    totalChurches: [["totalChurches", "#A64D79", "Total Churches"], ["newChurches", "#F1A208", "New Churches"]],
+  };
+  chartSets.baptized = chartSets.saved;
+  chartSets.newTrainers = chartSets.totalTrainers;
+  chartSets.newChurches = chartSets.totalChurches;
+
+  const ui = { tab: "summary", query: { columns: {} }, data: null, limit: 200, turn: 0, timer: 0, map: null, sortTable: null, root: null };
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  const esc = (v) => escapeHtml(v);
+  const $r = (sel) => ui.root.querySelector(sel);
+  const metric = (key) => ui.data.metrics.find((m) => m.key === key);
+  const nameOf = (label) => label || ui.data.layout.unspecified;
+
+  function dateText(value) {
+    const [y, m, d] = value.split("-");
+    const style = ui.data.layout.dateFormat;
+    if (style === "iso") return value;
+    if (style === "dmy") return `${d}/${m}/${y}`;
+    if (style === "mdy") return `${m}/${d}/${y}`;
+    return new Intl.DateTimeFormat("en", { year: "numeric", month: style === "long" ? "long" : "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  }
+
+  const clean = () => {
+    const q = {};
+    for (const [k, v] of Object.entries(ui.query)) if (v !== "" && v != null) q[k] = v;
+    q.columns = Object.fromEntries(Object.entries(ui.query.columns || {}).filter(([, v]) => v.trim()));
+    return q;
+  };
+  const post = (path, extra = {}) => ({ method: "POST", body: JSON.stringify({ query: clean(), ...extra }) });
+
+  async function load(fresh = false) {
+    const turn = ++ui.turn;
+    ui.root?.classList.add("rt-busy");
+    try {
+      const data = await api("/admin/data/reports/totals", post("", { fresh }));
+      if (turn !== ui.turn) return;
+      ui.data = data;
+      ui.limit = 200;
+      Object.assign(ui.query, { period: data.period.id, from: data.period.from, to: data.period.to, source: data.source, status: data.status, ...data.selected });
+      if (ui.root?.isConnected && $r("[data-error]")) {
+        $r("[data-error]").textContent = "";
+        render();
+      }
+    } catch (error) {
+      if (turn !== ui.turn) return;
+      if (!ui.root?.isConnected || !$r("[data-error]")) throw error;
+      $r("[data-error]").textContent = error.message;
+    } finally {
+      if (turn === ui.turn) ui.root?.classList.remove("rt-busy");
+    }
+  }
+  const reload = (fresh) => load(fresh).catch((error) => alert(error.message));
+  const later = () => {
+    clearTimeout(ui.timer);
+    ui.timer = setTimeout(reload, 350);
+  };
+
+  function setFilter(key, value) {
+    ui.query[key] = value;
+    const at = dims.findIndex(([d]) => d === key);
+    if (at >= 0) for (const [d] of dims.slice(at + 1)) ui.query[d] = "";
+    if (at >= 0 && at < 4) delete ui.query.group;
+    reload();
+  }
+
+  // ---------- shell ----------
+
+  const option = (value, label, on) => `<option value="${esc(value)}" ${on ? "selected" : ""}>${esc(label)}</option>`;
+
+  function shell() {
+    ui.root.innerHTML = `
+      <div class="rt-bar">
+        <input type="search" data-search placeholder="Search all reports" aria-label="Search all reports" value="${esc(ui.query.search || "")}" />
+        <button class="ghost" data-reset>Clear filters</button>
+        <button class="ghost" data-refresh>Refresh</button>
+        <span class="rs-gap"></span>
+        <button data-export="pdf">Download PDF</button>
+        <button class="ghost" data-export="csv">Download CSV</button>
+      </div>
+      <p class="error" data-error role="alert"></p>
+      <div class="rt-sheet">
+        <div class="rt-top">
+          <div class="rt-head"><div class="rt-brand"><div class="rt-logo"><img src="./logo.png" alt="GBTF" /></div><h2 data-title></h2></div><div class="rt-sub" data-sub></div></div>
+          <div class="rt-dates"><label>Start Date <input type="date" data-date="from" /></label><label>End Date <input type="date" data-date="to" /></label></div>
+        </div>
+        <div class="rt-filters">
+          <label>Period <select data-f="period"></select></label>
+          ${dims.map(([k, l]) => `<label>${l} <select data-f="${k}"></select></label>`).join("")}
+          <label>Reports from <select data-f="source"></select></label>
+          <label>Status <select data-f="status"></select></label>
+        </div>
+        <div class="rt-metrics" data-metrics></div>
+        <div class="rt-chips" data-chips></div>
+        <div data-body></div>
+        <p class="muted rt-note" data-note></p>
+      </div>`;
+
+    $r("[data-search]").oninput = (e) => { ui.query.search = e.target.value; later(); };
+    $r("[data-reset]").onclick = () => {
+      ui.query = { period: ui.query.period, from: ui.query.from, to: ui.query.to, columns: {} };
+      ui.sortTable = null;
+      $r("[data-search]").value = "";
+      $r("[data-body]").innerHTML = "";
+      reload();
+    };
+    $r("[data-refresh]").onclick = () => reload(true);
+    ui.root.querySelectorAll("[data-f]").forEach((s) => (s.onchange = () => {
+      if (s.dataset.f === "period" && s.value !== "custom") { delete ui.query.from; delete ui.query.to; }
+      setFilter(s.dataset.f, s.value);
+    }));
+    ui.root.querySelectorAll("[data-date]").forEach((input) => (input.onchange = () => {
+      const from = $r('[data-date="from"]').value, to = $r('[data-date="to"]').value;
+      if (!from || !to || from < "1990") return;
+      if (to < from) { $r("[data-error]").textContent = "The end date must be after the start date."; return; }
+      Object.assign(ui.query, { period: "custom", from, to });
+      reload();
+    }));
+    ui.root.querySelectorAll("[data-export]").forEach((b) => (b.onclick = () => download(b)));
+  }
+
+  async function download(button) {
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = "Preparing...";
+    try {
+      const format = button.dataset.export;
+      const response = await api(`/admin/data/reports/totals/export/${format}`, { ...post("", { view: ui.tab === "sheet" ? "sheet" : "summary" }), raw: true });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({})))?.error?.message || "The file could not be downloaded.");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = serverFilename(response, `GBTF-report.${format}`);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch (error) {
+      $r("[data-error]").textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
+
+  function render() {
+    const d = ui.data, o = d.options;
+    ui.root.style.setProperty("--rt-accent", d.layout.accent);
+    $r(".rt-logo img").classList.toggle("hidden", !d.layout.showLogo);
+    $r("[data-title]").textContent = d.title;
+    $r("[data-sub]").textContent = d.subtitle;
+    ui.root.querySelectorAll("[data-date]").forEach((i) => { i.value = d.period[i.dataset.date]; i.disabled = !o.custom; });
+    $r('[data-export="pdf"]').classList.toggle("hidden", !o.pdf);
+    $r('[data-export="csv"]').classList.toggle("hidden", !o.csv);
+    ui.root.querySelectorAll("[data-export]").forEach((b) => (b.disabled = !d.reports));
+
+    const kinds = [...new Set(o.periods.map((p) => p.kind))];
+    $r('[data-f="period"]').innerHTML = option("all", "All-Time", d.period.id === "all") + (o.custom ? option("custom", "Custom dates", d.period.id === "custom") : "") +
+      kinds.map((k) => `<optgroup label="${kindNames[k]}">${o.periods.filter((p) => p.kind === k).map((p) => option(p.id, p.label, p.id === d.period.id)).join("")}</optgroup>`).join("");
+    for (const [k] of dims) {
+      const s = $r(`[data-f="${k}"]`);
+      s.innerHTML = option("", "All", !d.selected[k]) + o[k].map((v) => option(v, v, v === d.selected[k])).join("");
+      s.disabled = !o[k].length;
+      s.title = d.selected[k] || "All";
+    }
+    $r('[data-f="source"]').innerHTML = o.sources.map((s) => option(s.value, s.label, s.value === d.source)).join("");
+    const status = $r('[data-f="status"]');
+    status.innerHTML = option("all", "All active", d.status === "all") + option("approved", "Approved only", d.status === "approved");
+    status.disabled = o.statusLocked;
+
+    // Paired figures sit together so totals can be read against what is new.
+    const groups = [];
+    for (const m of d.metrics) {
+      const last = groups[groups.length - 1];
+      if (m.pair && last && last[0].pair === m.pair) last.push(m); else groups.push([m]);
+    }
+    $r("[data-metrics]").innerHTML = groups.map((g) => `<div class="rt-group ${g.length > 1 ? "pair" : ""}">${g.map((m) =>
+      `<button class="rt-metric ${m.key === d.metric && ui.tab === "summary" ? "on" : ""}" style="background:${m.color}" data-metric="${m.key}" title="${ui.tab === "summary" ? `Show ${esc(m.label)} in the chart and map` : countCols.includes(m.key) ? `Only reports with ${esc(m.label)}` : esc(m.label)}"><span>${esc(m.label)}</span><strong>${fmt(d.totals[m.key])}</strong></button>`).join('<i aria-hidden="true">/</i>')}</div>`).join("");
+    ui.root.querySelectorAll("[data-metric]").forEach((b) => (b.onclick = () => {
+      const key = b.dataset.metric;
+      if (ui.tab === "summary") { ui.query.metric = key; ui.sortTable = null; reload(); }
+      else if (countCols.includes(key)) { ui.query.columns[key] = ">0"; syncInputs(); reload(); }
+    }));
+
+    const chips = Object.entries(clean().columns);
+    $r("[data-chips]").innerHTML = `<span>${fmt(d.reports)} report${d.reports === 1 ? "" : "s"}</span>` + chips.map(([k, v]) =>
+      `<button class="rs-chip" data-chip="${esc(k)}" title="Remove filter">${esc(colName(k))}: ${esc(countCols.includes(k) && /^\d+$/.test(v) ? `>=${v}` : v)} ×</button>`).join("");
+    ui.root.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { delete ui.query.columns[b.dataset.chip]; syncInputs(); reload(); }));
+    $r("[data-note]").textContent = d.note;
+    if (ui.tab === "sheet") renderSheet(); else renderSummary();
+  }
+
+  const colName = (k) => (textCols.find(([c]) => c === k) || [])[1] || metric(k)?.label || k;
+
+  // ---------- summary ----------
+
+  function renderSummary() {
+    const d = ui.data;
+    const body = $r("[data-body]");
+    const by = d.groupLabel.toLowerCase();
+    const set = chartSets[d.metric] || [[d.metric, metric(d.metric).color, metric(d.metric).label]];
+    const what = set.length > 1 ? (set === chartSets.saved ? "Salvations and Baptisms" : `${set[0][2]} and ${set[1][2]}`) : set[0][2];
+    body.innerHTML = `<div class="rt-tools">
+        <label>Group by <select data-group>${d.options.groups.map((g) => option(g.value, g.label, g.value === d.group)).join("")}</select></label>
+        <label>Show <select data-show>${d.metrics.map((m) => option(m.key, m.label, m.key === d.metric)).join("")}</select></label>
+        <span class="muted">Click a total to chart it. Click a bar, row, or country to filter by it.</span>
+      </div>` + (!d.reports ? `<p class="rt-empty">No reports found for the selected filters.</p>` : `
+      <section class="rt-chart"><h3>${esc(what)} by ${esc(by)}</h3>
+        <div class="rt-legend">${set.map(([, c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")}</div>
+        <div class="rt-plot"></div></section>
+      <div class="rt-lower">
+        <section><h3>${esc(what)} by ${esc(by)}: Viewed in the table</h3>
+          <div class="rt-scroll"><table class="rt-mini"><thead><tr><th></th><th>${esc(d.groupLabel)}</th>${set.map(([, , l]) => `<th class="n">${esc(l)}</th>`).join("")}</tr></thead>
+          <tbody>${d.table.map((r, i) => `<tr ${pick(r)}><td class="idx">${i + 1}</td><td>${esc(nameOf(r.label))}</td>${set.map(([k]) => `<td class="n">${fmt(r.values[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>
+        <section><h3>See the map <small>${esc(metric(d.metric).label)}</small></h3><div class="rt-map" data-map></div></section>
+      </div>
+      <section><h3>All totals by ${esc(by)}</h3><div class="rt-scroll tall" data-full></div></section>`);
+    $r("[data-group]").onchange = (e) => { ui.query.group = e.target.value; reload(); };
+    $r("[data-show]").onchange = (e) => { ui.query.metric = e.target.value; ui.sortTable = null; reload(); };
+    if (!d.reports) return;
+    $r(".rt-plot").innerHTML = chart(d.table, set);
+    bindPicks(body);
+    renderFull();
+    drawMap();
+  }
+
+  const pickable = () => dims.some(([k]) => k === ui.data.group) && ui.data.options[ui.data.group].length > 0;
+  const pick = (r) => (pickable() && r.value && ui.data.selected[ui.data.group] !== r.value ? `data-pick="${esc(r.value)}" data-in="${esc(r.country)}" tabindex="0" role="button"` : "");
+  function bindPicks(root) {
+    root.querySelectorAll("[data-pick]").forEach((el) => {
+      const go = () => {
+        const g = ui.data.group;
+        if ((g === "church" || g === "person") && el.dataset.in) ui.query.country = el.dataset.in;
+        setFilter(g, el.dataset.pick);
+      };
+      el.onclick = go;
+      el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    });
+  }
+
+  function chart(rows, set) {
+    const shown = rows.slice(0, 40);
+    const peak = Math.max(0, ...shown.flatMap((r) => set.map(([k]) => r.values[k])));
+    const raw = Math.max(1, peak / 4);
+    const pow = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((m) => m >= raw && Number.isInteger(m)) || Math.ceil(raw);
+    const max = step * 4;
+    const room = ($r(".rt-plot")?.clientWidth || 1000) - 60;
+    const slot = Math.max(64, Math.min(160, Math.floor(room / shown.length)));
+    const w = 56 + slot * shown.length, h = 280, top = 22, ph = 210;
+    const bw = Math.min(34, (slot * 0.84) / set.length);
+    const grid = [0, 1, 2, 3, 4].map((i) => { const y = top + ph - (ph * i) / 4; return `<line x1="50" x2="${w}" y1="${y}" y2="${y}" stroke="${i ? "#d6d6d6" : "#555"}"/><text x="44" y="${y + 4}" text-anchor="end">${fmt(step * i)}</text>`; }).join("");
+    const wrap = (t) => {
+      const max = Math.floor(slot / 6);
+      if (t.length <= max) return [t];
+      let cut = t.lastIndexOf(" ", max); if (cut < 4) cut = max;
+      const rest = t.slice(cut).trim();
+      return [t.slice(0, cut), rest.length > max ? rest.slice(0, max - 1) + "…" : rest];
+    };
+    const bars = shown.map((r, i) => {
+      const cx = 56 + slot * (i + 0.5);
+      return `<g ${pick(r)}><title>${esc(nameOf(r.label))}: ${set.map(([k, , l]) => `${esc(l)} ${fmt(r.values[k])}`).join(", ")}</title><rect x="${cx - slot / 2}" y="${top}" width="${slot}" height="${h - top}" fill="transparent"/>` +
+        set.map(([k, c], j) => { const v = r.values[k], bh = (ph * v) / max, x = cx - (bw * set.length) / 2 + j * bw; return `<rect x="${x}" y="${top + ph - bh}" width="${bw - 2}" height="${bh}" fill="${c}"/><text x="${x + bw / 2 - 1}" y="${top + ph - bh - 5}" text-anchor="middle" fill="${c}" class="${fmt(v).length > 3 && bw < 30 ? "sm" : ""}">${fmt(v)}</text>`; }).join("") +
+        wrap(nameOf(r.label)).map((t, j) => `<text x="${cx}" y="${top + ph + 18 + j * 14}" text-anchor="middle">${esc(t)}</text>`).join("") + `</g>`;
+    }).join("");
+    return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Bar chart">${grid}${bars}</svg>`;
+  }
+
+  function renderFull() {
+    const d = ui.data;
+    const cols = [...d.metrics.map((m) => [m.key, m.label, m.color]), ["reports", "Reports", "#434343"]];
+    const val = (r, k) => (k === "reports" ? r.reports : r.values[k]);
+    const rows = [...d.table];
+    const s = ui.sortTable;
+    if (s) rows.sort((a, b) => s.dir * (s.key === "label" ? a.label.localeCompare(b.label) : val(a, s.key) - val(b, s.key)));
+    const arrow = (k) => (s && s.key === k ? (s.dir > 0 ? " ▲" : " ▼") : "");
+    const box = $r("[data-full]");
+    box.innerHTML = `<table class="rt-grid"><thead><tr><th data-sort="label" style="background:#434343">${esc(d.groupLabel)}${arrow("label")}</th>${cols.map(([k, l, c]) => `<th class="n" data-sort="${k}" style="background:${c}">${esc(l)}${arrow(k)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((r) => `<tr ${pick(r)}><td>${esc(nameOf(r.label))}</td>${cols.map(([k]) => `<td class="n ${val(r, k) ? "" : "zero"}">${fmt(val(r, k))}</td>`).join("")}</tr>`).join("")}</tbody>
+      <tfoot><tr><td>${esc(d.layout.total)}</td>${cols.map(([k]) => `<td class="n">${fmt(k === "reports" ? d.reports : d.totals[k])}</td>`).join("")}</tr></tfoot></table>`;
+    box.querySelectorAll("[data-sort]").forEach((th) => (th.onclick = () => {
+      const key = th.dataset.sort;
+      ui.sortTable = { key, dir: s && s.key === key ? -s.dir : key === "label" ? 1 : -1 };
+      renderFull();
+    }));
+    bindPicks(box);
+  }
+
+  const shade = (t) => `rgb(${[[198, 16], [232, 130], [200, 40]].map(([a, b]) => Math.round(a + (b - a) * t)).join(",")})`;
+
+  async function drawMap() {
+    const box = $r("[data-map]");
+    try {
+      ui.map ||= await (await fetch("./world-map.json")).json();
+    } catch {
+      box.innerHTML = `<p class="muted">The map could not be loaded.</p>`;
+      return;
+    }
+    if (!box.isConnected) return;
+    const d = ui.data, key = d.metric;
+    const by = new Map(d.map.map((m) => [m.country, m]));
+    const weight = {};
+    let all = 0;
+    for (const s of ui.map) if (by.has(s.n)) { weight[s.c] = (weight[s.c] || 0) + by.get(s.n).reports; all += by.get(s.n).reports; }
+    const shown = new Set(Object.keys(weight).filter((c) => weight[c] >= all * 0.1));
+    if (!shown.size) shown.add("Africa");
+    const inside = ui.map.filter((s) => shown.has(s.c) && s.b[2] - s.b[0] > 20 && s.b[2] - s.b[0] < 1200);
+    let x0 = Math.min(...inside.map((s) => s.b[0])), y0 = Math.min(...inside.map((s) => s.b[1])), x1 = Math.max(...inside.map((s) => s.b[2])), y1 = Math.max(...inside.map((s) => s.b[3]));
+    const ratio = 1.45;
+    let w = (x1 - x0) * 1.08, h = (y1 - y0) * 1.08;
+    if (w / h < ratio) w = h * ratio; else h = w / ratio;
+    x0 = (x0 + x1 - w) / 2; y0 = (y0 + y1 - h) / 2;
+    const top = Math.max(1, ...d.map.map((m) => m.values[key]));
+    const canPick = d.options.country.length > 0;
+    box.innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Map of ${esc(metric(key).label)} by country">${ui.map.map((s) => {
+      const m = by.get(s.n);
+      if (!m) return `<path d="${s.d}" fill="#e6e6e6"/>`;
+      const fill = shade(0.15 + (0.85 * m.values[key]) / top);
+      const tip = `<title>${esc(s.n)}: ${fmt(m.values[key])} ${esc(metric(key).label)}</title>`;
+      const small = s.b[2] - s.b[0] < w / 60;
+      return `<g ${canPick ? `data-country="${esc(s.n)}"` : ""}>${tip}<path d="${s.d}" fill="${fill}"/>${small ? `<circle cx="${(s.b[0] + s.b[2]) / 2}" cy="${(s.b[1] + s.b[3]) / 2}" r="${w / 90}" fill="${fill}"/>` : ""}</g>`;
+    }).join("")}</svg><div class="rt-scale">0 <i></i> ${fmt(top)}</div>`;
+    box.querySelectorAll("[data-country]").forEach((g) => (g.onclick = () => setFilter("country", d.selected.country === g.dataset.country ? "" : g.dataset.country)));
+  }
+
+  // ---------- sheet ----------
+
+  function syncInputs() {
+    ui.root.querySelectorAll("[data-col]").forEach((i) => (i.value = ui.query.columns[i.dataset.col] || ""));
+  }
+
+  function renderSheet() {
+    const d = ui.data;
+    const body = $r("[data-body]");
+    if (!$r("[data-rows]")) {
+      const head = (k, l, c, n) => `<th class="${n ? "n" : ""}" style="background:${c}"><button data-sort="${k}">${esc(l)}<span></span></button></th>`;
+      const filter = (k, l, n) => `<th><input size="4" data-col="${k}" aria-label="Filter ${esc(l)}" placeholder="${n ? ">0" : "Filter"}" title="${n ? "Examples: 10 (10 or more), >5, <5, =0, 5-20" : "Show rows containing this text"}" value="${esc(ui.query.columns[k] || "")}" /></th>`;
+      body.innerHTML = `<p class="muted">Type under a heading to filter that column. For numbers use 10 (10 or more), &gt;5, &lt;5, =0, or 5-20. Click a heading to sort, a total above to show only reports that have it, or a row to open the report.</p>
+        <div class="rt-scroll tall"><table class="rt-grid rt-rows"><thead><tr><th class="idx" style="background:#434343">#</th>${textCols.map(([k, l]) => head(k, l, "#434343")).join("")}${countCols.map((k) => head(k, metric(k).label, metric(k).color, true)).join("")}</tr>
+        <tr class="rt-filter-row"><th></th>${textCols.map(([k, l]) => filter(k, l)).join("")}${countCols.map((k) => filter(k, metric(k).label, true)).join("")}</tr></thead><tbody data-rows></tbody><tfoot data-foot></tfoot></table></div><div class="rt-more" data-more></div>`;
+      body.querySelectorAll("[data-col]").forEach((i) => (i.oninput = () => { ui.query.columns[i.dataset.col] = i.value; later(); }));
+      body.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
+        const k = b.dataset.sort, now = sortNow();
+        Object.assign(ui.query, { sort: k, dir: now.key === k ? (now.dir === "asc" ? "desc" : "asc") : k === "date" || countCols.includes(k) ? "desc" : "asc" });
+        reload();
+      }));
+    }
+    const s = sortNow();
+    body.querySelectorAll("[data-sort]").forEach((b) => (b.querySelector("span").textContent = b.dataset.sort === s.key ? (s.dir === "asc" ? " ▲" : " ▼") : ""));
+    const cell = (r, k) => {
+      const v = r.values[k];
+      if (v === undefined) return `<td class="n zero"></td>`;
+      return r.omitted.includes(k) ? `<td class="n omitted" title="Not added to the total because more direct reports cover this place and quarter">${fmt(v)}</td>` : `<td class="n ${v ? "" : "zero"}">${fmt(v)}</td>`;
+    };
+    $r("[data-rows]").innerHTML = d.sheet.slice(0, ui.limit).map((r, i) => `<tr data-open="${esc(r.id)}" tabindex="0"><td class="idx">${i + 1}</td>${textCols.map(([k]) => `<td class="${k === "date" || k === "contact" ? "nowrap" : ""}">${esc(k === "date" && /^\d{4}-/.test(r.date) ? dateText(r.date) : r[k])}</td>`).join("")}${countCols.map((k) => cell(r, k)).join("")}</tr>`).join("") ||
+      `<tr><td colspan="${textCols.length + countCols.length + 1}" class="rt-empty">No reports found for the selected filters.</td></tr>`;
+    $r("[data-foot]").innerHTML = `<tr><td></td><td>${esc(d.layout.total)}</td><td>${fmt(d.reports)} reports</td><td>${fmt(d.totals.continents)}</td><td>${fmt(d.totals.regions)}</td><td>${fmt(d.totals.countries)}</td><td></td><td>${fmt(d.totals.churches)}</td><td></td><td></td>${countCols.map((k) => `<td class="n">${fmt(d.totals[k])}</td>`).join("")}</tr>`;
+    $r("[data-more]").innerHTML = d.sheet.length > ui.limit ? `<button class="ghost">Show more (${fmt(ui.limit)} of ${fmt(d.sheet.length)})</button>` : "";
+    const more = $r("[data-more] button");
+    if (more) more.onclick = () => { ui.limit += 500; renderSheet(); };
+    body.querySelectorAll("[data-open]").forEach((tr) => {
+      const open = () => {
+        const r = d.sheet.find((x) => x.id === tr.dataset.open);
+        showReport(r.id, { title: r.role, submittedBy: r.person }).catch((error) => alert(error.message));
+      };
+      tr.onclick = open;
+      tr.onkeydown = (e) => { if (e.key === "Enter") open(); };
+    });
+  }
+
+  function sortNow() {
+    const key = ui.query.sort || "date";
+    return { key, dir: ui.query.dir || (key === "date" || countCols.includes(key) ? "desc" : "asc") };
+  }
+
+  // ---------- entry ----------
+
+  function tabs() {
+    return `<div class="rs-tabs rt-tabs" role="tablist">${[["summary", "Totals report"], ["sheet", "Report sheet"], ["list", "Manage reports"]].map(([k, l]) => `<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>`;
+  }
+  function bindTabs(root) {
+    root.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { ui.tab = b.dataset.tab; loadPage(); }));
+  }
+
+  window.reportTotals = {
+    get tab() { return ui.tab; },
+    addTabs(panel) {
+      panel.querySelector(".page-head").insertAdjacentHTML("afterend", tabs());
+      bindTabs(panel);
+    },
+    async open(panel) {
+      panel.innerHTML = `${pageHead("Reports Management", "Filter report totals and browse every report behind them.")}${tabs()}<div class="rt">Loading...</div>`;
+      bindTabs(panel);
+      ui.root = panel.querySelector(".rt");
+      try {
+        await load(true);
+      } catch (error) {
+        ui.root.innerHTML = `<p class="error">${esc(error.message)}</p>`;
+        return;
+      }
+      if (!ui.root.isConnected || !ui.data) return;
+      shell();
+      render();
+    },
+  };
+})();

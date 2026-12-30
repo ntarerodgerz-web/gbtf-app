@@ -4,6 +4,9 @@ import { Prisma } from "@prisma/client";
 import { requireAuth, requirePermission, type AuthedRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { notifyUser } from "../lib/notify.js";
+import { isPlatformAdmin, reviewTravel, travelDecisions } from "../lib/reportAccess.js";
+import { normalizeLanguage } from "../lib/languages.js";
+import { translateField, translateShared, withTranslationBudget } from "../lib/translate.js";
 
 const yesNo = z.boolean();
 const money = z.coerce.number().min(0);
@@ -78,6 +81,65 @@ travelRouter.get("/mine", requirePermission("travel.submit"), async (req: Authed
       },
     });
     res.json({ requests });
+  } catch (error) {
+    next(error);
+  }
+});
+
+travelRouter.get("/", async (req: AuthedRequest, res, next) => {
+  try {
+    const auth = req.auth!;
+    const canReview = isPlatformAdmin(auth) || auth.permissions.includes("travel.review");
+    const language = normalizeLanguage(String(req.query.lang ?? "en"));
+    const rows = await prisma.travelFundRequest.findMany({
+      where: { archivedAt: null, ...(canReview ? {} : { userId: auth.sub }) },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { approvals: { orderBy: { createdAt: "desc" }, take: 1 } },
+    });
+    const result = await withTranslationBudget(() =>
+      Promise.all(
+        rows.map(async (row) => {
+          const place = (row.locationJson ?? {}) as { city?: string; country?: string };
+          const notes = row.approvals[0]?.notes ?? "";
+          const [comments, reviewNotes] = await Promise.all([
+            row.userId === auth.sub
+              ? { text: row.additionalComments }
+              : translateField({ entityType: "TravelFundRequest", entityId: row.id, field: "comments", text: row.additionalComments, sourceLang: "auto", targetLang: language }, false),
+            notes ? translateShared("TravelFundRequest", notes, "auto", language) : { text: "" },
+          ]);
+          return {
+            id: row.id,
+            status: row.status,
+            name: `${row.firstName} ${row.lastName}`,
+            classHostName: row.classHostName,
+            location: [place.city, place.country].filter(Boolean).join(", "),
+            milesFromHome: Number(row.milesFromHome),
+            trainingStart: row.trainingStart,
+            trainingFinish: row.trainingFinish,
+            travelMethod: row.travelMethod,
+            sleepLocation: row.sleepLocation,
+            totalTravelCost: Number(row.totalTravelCost),
+            mealAllowance: Number(row.mealAllowance ?? 0),
+            totalLodgingCost: Number(row.totalLodgingCost ?? 0),
+            totalFundsRequested: Number(row.totalFundsRequested),
+            comments: comments.text,
+            reviewNotes: reviewNotes.text,
+            createdAt: row.createdAt,
+          };
+        }),
+      ),
+    );
+    res.json({ canReview, requests: result.value, translationPending: result.pending > 0 });
+  } catch (error) {
+    next(error);
+  }
+});
+
+travelRouter.post("/:id/review", async (req: AuthedRequest, res, next) => {
+  try {
+    const body = z.object({ status: z.enum(travelDecisions), notes: z.string().trim().max(2000).optional() }).parse(req.body);
+    res.json(await reviewTravel(req.auth!, String(req.params.id), body.status, body.notes));
   } catch (error) {
     next(error);
   }

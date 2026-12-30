@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
-import { useLocaleStore } from "../../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
 import { colors, spacing } from "../../src/theme";
 
 export default function ConversationScreen() {
@@ -12,55 +12,70 @@ export default function ConversationScreen() {
   const token = useAuthStore((state) => state.accessToken);
   const language = useLocaleStore((state) => state.language);
   const translate = useLocaleStore((state) => state.t);
-  const [title, setTitle] = useState("Conversation");
-  const [posts, setPosts] = useState<{ id: string; authorName: string; body: string; originalBody: string }[]>([]);
+  const [conversation, setConversation] = useState<Awaited<ReturnType<typeof api.conversation>>["conversation"] | null>(null);
   const [draft, setDraft] = useState("");
   const [original, setOriginal] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const posts = conversation?.posts ?? [];
+  const title = conversation ? (original ? conversation.originalTitle : conversation.title) : translate("Conversation");
+  const intro = original ? conversation?.originalBody || conversation?.body : conversation?.body;
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!id) return;
     const result = await api.conversation(id, language, token ?? undefined);
-    setTitle(original ? result.conversation.originalTitle : result.conversation.title);
-    setPosts(result.conversation.posts);
-  }
+    setConversation(result.conversation);
+  }, [id, language, token]);
+  useTranslationsReady(load);
 
   useEffect(() => {
     load().catch(() => undefined);
-  }, [id, language, original, token]);
+  }, [load]);
 
   return (
-    <Screen title={title} onRefresh={load}>
+    <Screen verbatim title={title} onRefresh={load}>
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
       </Pressable>
+      {intro ? <Text style={styles.body}>{intro}</Text> : null}
       {posts.map((post) => (
         <View key={post.id} style={styles.card}>
           <Text style={styles.author}>{post.authorName}</Text>
           <Text style={styles.body}>{original ? post.originalBody : post.body}</Text>
         </View>
       ))}
-      <TextInput value={draft} onChangeText={setDraft} placeholder={translate("conversations")} style={styles.input} />
+      <TextInput value={draft} onChangeText={setDraft} placeholder={translate("Write a reply")} style={styles.input} />
       <Pressable
         style={styles.button}
+        disabled={busy}
         onPress={async () => {
           if (!id || !draft.trim()) return;
-          await api.postConversation(id, { body: draft.trim(), language }, token ?? undefined);
-          setDraft("");
-          await load();
+          setBusy(true);
+          setError(null);
+          try {
+            await api.postConversation(id, { body: draft.trim(), language }, token ?? undefined);
+            setDraft("");
+            await load();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Request failed");
+          } finally {
+            setBusy(false);
+          }
         }}
       >
         <Text style={styles.buttonText}>{translate("send")}</Text>
       </Pressable>
+      {error ? <Text style={{ color: colors.danger }}>{translate(error)}</Text> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border },
-  author: { fontWeight: "700", color: colors.text },
+  card: { backgroundColor: colors.white, borderRadius: 10, padding: spacing.md, borderWidth: 1, borderColor: colors.border },
+  author: { fontWeight: "600", color: colors.text },
   body: { color: colors.text, marginTop: 4 },
-  link: { color: colors.orange, fontWeight: "700" },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, backgroundColor: colors.white },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700" },
+  link: { color: colors.primary, fontWeight: "600" },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, backgroundColor: colors.white },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600" },
 });

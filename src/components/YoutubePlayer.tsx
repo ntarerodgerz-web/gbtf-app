@@ -34,6 +34,6 @@ export function YoutubePlayer({ videoId }: { videoId: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: "100%", height: 200, borderRadius: 12, overflow: "hidden", backgroundColor: colors.text },
+  wrap: { width: "100%", aspectRatio: 16 / 9, borderRadius: 10, overflow: "hidden", backgroundColor: colors.text },
   video: { flex: 1, backgroundColor: colors.text },
 });

@@ -5,12 +5,16 @@ import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/store/auth";
 import { useAppConfig } from "../src/store/appConfig";
 import { useLocaleStore } from "../src/store/locale";
-import { registerPushNotifications } from "../src/lib/push";
-import { api, flushQueuedRequests } from "../src/lib/api";
+import { isExpoGo, registerPushNotifications } from "../src/lib/push";
+import { api, flushQueuedRequests, onTranslationsReady } from "../src/lib/api";
+import { useAppUpdates } from "../src/lib/appUpdates";
 import { colors } from "../src/theme";
 
 const privateRoutes = new Set([
   "report-form",
+  "report",
+  "compile-reports",
+  "travel-requests",
   "travel-form",
   "trainer-form",
   "beneficiary-form",
@@ -37,6 +41,7 @@ export default function RootLayout() {
   const language = useLocaleStore((state) => state.language);
   const segments = useSegments();
   const router = useRouter();
+  useAppUpdates(segments);
 
   useEffect(() => {
     hydrate();
@@ -47,16 +52,20 @@ export default function RootLayout() {
     loadConfig(token ?? undefined, language);
   }, [loadConfig, token, language]);
 
+  useEffect(() => onTranslationsReady(() => loadConfig(token ?? undefined, language)), [loadConfig, token, language]);
+
+  const isDemo = Boolean(user?.isDemo);
   useEffect(() => {
     if (!token) return;
     api.saveLanguage(token, language).catch(() => undefined);
+    if (isDemo) return;
     registerPushNotifications(token).catch(() => undefined);
     flushQueuedRequests(token).catch(() => undefined);
-  }, [token, language]);
+  }, [token, language, isDemo]);
 
   useEffect(() => {
     let remove: (() => void) | undefined;
-    if (Platform.OS === "web") return;
+    if (Platform.OS === "web" || isExpoGo()) return;
     import("expo-notifications")
       .then((Notifications) => {
         const sub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -64,6 +73,9 @@ export default function RootLayout() {
           if (data?.entityType === "PaymentInitiation" && data.entityId) {
             router.push(`/payment-review?id=${data.entityId}`);
           }
+          if (data?.entityType === "Report" && data.entityId) router.push(`/report/${data.entityId}` as never);
+          if (data?.entityType === "TravelFundRequest") router.push("/travel-requests" as never);
+          if (data?.entityType === "Announcement" && data.entityId) router.push(`/posts/${data.entityId}` as never);
         });
         remove = () => sub.remove();
       })
@@ -101,36 +113,15 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: colors.primary },
+          contentStyle: { backgroundColor: colors.background },
+          headerShadowVisible: false,
           headerStyle: { backgroundColor: colors.primary },
           headerTintColor: colors.white,
-          headerTitleStyle: { color: colors.white },
+          headerTitleStyle: { color: colors.white, fontWeight: "600" },
         }}
       >
         <Stack.Screen name="login" />
-        <Stack.Screen name="register" options={{ headerShown: true, title: translate("Create account") }} />
-        <Stack.Screen name="privacy" options={{ headerShown: true, title: translate("Privacy Policy") }} />
-        <Stack.Screen name="terms" options={{ headerShown: true, title: translate("Terms of Use") }} />
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="report-form" options={{ headerShown: true, title: translate("GBTF Reports") }} />
-        <Stack.Screen name="travel-form" options={{ headerShown: true, title: translate("Travel funds") }} />
-        <Stack.Screen name="trainer-form" options={{ headerShown: true, title: translate("Trainer details") }} />
-        <Stack.Screen name="beneficiary-form" options={{ headerShown: true, title: translate("Phone beneficiary") }} />
-        <Stack.Screen name="calendar-form" options={{ headerShown: true, title: translate("GBTF Calendar") }} />
-        <Stack.Screen name="faith-form" options={{ headerShown: true, title: translate("Statement of Faith") }} />
-        <Stack.Screen name="contract-form" options={{ headerShown: true, title: translate("GBTF Contract") }} />
-        <Stack.Screen name="contract-countersign" options={{ headerShown: true, title: translate("Representative signature") }} />
-        <Stack.Screen name="payment-form" options={{ headerShown: true, title: translate("GBTF Payment Initiation Form") }} />
-        <Stack.Screen name="payment-review" options={{ headerShown: true, title: translate("Review") }} />
-        <Stack.Screen name="payment-list" options={{ headerShown: true, title: translate("GBTF Payment Initiation Form") }} />
-        <Stack.Screen name="pages/[slug]" options={{ headerShown: true, title: "GBTF" }} />
-        <Stack.Screen name="pages/menu" options={{ headerShown: true, title: translate("GBTF App") }} />
-        <Stack.Screen name="content/[slug]" options={{ headerShown: true, title: "GBTF" }} />
-        <Stack.Screen name="form/[slug]" options={{ headerShown: true, title: translate("GBTF Form") }} />
-        <Stack.Screen name="conversation/[id]" options={{ headerShown: true, title: translate("Conversation") }} />
-        <Stack.Screen name="posts/[id]" options={{ headerShown: true, title: translate("GBTF") }} />
-        <Stack.Screen name="gallery/[id]" options={{ headerShown: true, title: translate("Photographs") }} />
-        <Stack.Screen name="home-section/[code]" options={{ headerShown: true, title: translate("Public GBTF updates") }} />
         <Stack.Screen name="portal" options={{ headerShown: true, title: translate("GBTF portal") }} />
       </Stack>
     </>

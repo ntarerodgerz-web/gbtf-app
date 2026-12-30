@@ -48,14 +48,14 @@ export function PhotoField({
 
 const styles = StyleSheet.create({
   label: { marginBottom: 6, color: colors.text, fontWeight: "600" },
-  preview: { width: 96, height: 96, borderRadius: 12, marginBottom: 8 },
+  preview: { width: 96, height: 96, borderRadius: 10, marginBottom: 8 },
   button: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingVertical: 12,
     alignItems: "center",
     backgroundColor: colors.white,
   },
-  buttonText: { color: colors.primary, fontWeight: "700" },
+  buttonText: { color: colors.primary, fontWeight: "600" },
 });

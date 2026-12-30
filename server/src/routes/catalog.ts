@@ -2,9 +2,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { optionalAuth, requireAuth, type AuthedRequest } from "../middleware/auth.js";
 import { normalizeLanguage } from "../lib/languages.js";
-import { translateField, translateObjectStrings } from "../lib/translate.js";
+import { localize, translateObjectStrings, withTranslationBudget } from "../lib/translate.js";
 import { prisma } from "../lib/prisma.js";
-import { canSeeVisibility, publishedAppConfig } from "../lib/cms.js";
+import { canSeeVisibility, localizeFormFields, publishedAppConfig } from "../lib/cms.js";
 import { AppError } from "../lib/errors.js";
 import { Prisma } from "@prisma/client";
 
@@ -32,7 +32,8 @@ catalogRouter.get("/pages", async (_req, res, next) => {
 
 catalogRouter.get("/app", optionalAuth, async (req: AuthedRequest, res, next) => {
   try {
-    res.json(await publishedAppConfig(req.auth ?? null, String(req.query.lang ?? "en")));
+    const result = await withTranslationBudget(() => publishedAppConfig(req.auth ?? null, String(req.query.lang ?? "en")));
+    res.json({ ...result.value, translationPending: result.pending > 0 });
   } catch (error) {
     next(error);
   }
@@ -48,68 +49,24 @@ catalogRouter.get("/forms/:slug", optionalAuth, async (req: AuthedRequest, res, 
       throw new AppError(req.auth ? 403 : 401, req.auth ? "FORBIDDEN" : "UNAUTHENTICATED", "Sign in is required.");
     }
     const lang = normalizeLanguage(String(req.query.lang ?? "en"));
-    const title = await translateField({
-      entityType: "FormDefinition",
-      entityId: form.id,
-      field: "title",
-      text: form.title,
-      sourceLang: form.originalLanguage,
-      targetLang: lang,
-    });
-    const description = form.description
-      ? await translateField({
-          entityType: "FormDefinition",
-          entityId: form.id,
-          field: "description",
-          text: form.description,
-          sourceLang: form.originalLanguage,
-          targetLang: lang,
-        })
-      : { text: form.description, original: form.description };
-    const fields = Array.isArray(form.fields) ? form.fields : [];
-    const localizedFields = await Promise.all(
-      fields.map(async (field, index) => {
-        const item = field as { key?: string; label?: string; type?: string; required?: boolean; options?: string[] };
-        const label = item.label
-          ? (
-              await translateField({
-                entityType: "FormDefinition",
-                entityId: form.id,
-                field: `field.${item.key || index}.label`,
-                text: item.label,
-                sourceLang: form.originalLanguage,
-                targetLang: lang,
-              })
-            ).text
-          : item.label;
-        const options = Array.isArray(item.options)
-          ? await Promise.all(
-              item.options.map(async (option, optionIndex) =>
-                (
-                  await translateField({
-                    entityType: "FormDefinition",
-                    entityId: form.id,
-                    field: `field.${item.key || index}.option.${optionIndex}`,
-                    text: option,
-                    sourceLang: form.originalLanguage,
-                    targetLang: lang,
-                  })
-                ).text,
-              ),
-            )
-          : item.options;
-        return { ...item, label, options, originalLabel: item.label };
-      }),
+    const result = await withTranslationBudget(() =>
+      Promise.all([
+        localize("FormDefinition", form.id, "title", form.title, form.originalLanguage, lang),
+        localize("FormDefinition", form.id, "description", form.description, form.originalLanguage, lang),
+        localizeFormFields(form, lang),
+      ]),
     );
+    const [title, description, fields] = result.value;
     res.json({
       form: {
         ...form,
         title: title.text,
         originalTitle: form.title,
-        description: description.text,
+        description: form.description ? description.text : form.description,
         originalDescription: form.description,
-        fields: localizedFields,
+        fields,
       },
+      translationPending: result.pending > 0,
     });
   } catch (error) {
     next(error);
@@ -125,18 +82,25 @@ catalogRouter.post("/forms/:slug", optionalAuth, async (req: AuthedRequest, res,
     if (!form.publicSubmit && !req.auth) throw new AppError(401, "UNAUTHENTICATED", "Sign in is required.");
     const payload = z.record(z.string(), z.unknown()).parse(req.body.payload ?? req.body);
     const language = normalizeLanguage(String(req.body.language ?? req.headers["accept-language"] ?? "en"));
-    const translated = language === "en" ? payload : ((await translateObjectStrings(payload, language, "en")) as Record<string, unknown>);
+    const english = language === "en";
     const submission = await prisma.formSubmission.create({
       data: {
         formId: form.id,
         userId: req.auth?.sub,
         payload: payload as Prisma.InputJsonValue,
         originalLanguage: language,
-        translatedJson: translated as Prisma.InputJsonValue,
-        translationStatus: "COMPLETE",
-        translatedAt: new Date(),
+        ...(english ? { translatedJson: payload as Prisma.InputJsonValue, translationStatus: "COMPLETE", translatedAt: new Date() } : { translationStatus: "PENDING" }),
       },
     });
+    // The answers are saved first, so a slow or unavailable translator never loses a submission.
+    if (!english) {
+      translateObjectStrings(payload, language, "en")
+        .then((translated) =>
+          prisma.formSubmission.update({ where: { id: submission.id }, data: { translatedJson: translated as Prisma.InputJsonValue, translationStatus: "COMPLETE", translatedAt: new Date() } }),
+        )
+        .catch(() => prisma.formSubmission.update({ where: { id: submission.id }, data: { translationStatus: "FAILED" } }))
+        .catch(() => undefined);
+    }
     res.status(201).json({ id: submission.id });
   } catch (error) {
     next(error);

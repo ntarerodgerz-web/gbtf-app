@@ -215,6 +215,6 @@ const styles = StyleSheet.create({
   terms: { paddingVertical: 8 },
   termsText: { color: colors.text, lineHeight: 22 },
   error: { color: colors.danger },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

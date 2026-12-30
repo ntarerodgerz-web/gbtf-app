@@ -1,4 +1,5 @@
-import { prisma } from "./prisma.js";
+import type { Prisma } from "@prisma/client";
+import { inWorld, prisma } from "./prisma.js";
 
 export const defaultLanguages = [
   { code: "en", name: "English", nativeName: "English", rtl: false, isDefault: true, sortOrder: 0 },
@@ -36,7 +37,7 @@ let languagesReady: Promise<void> | null = null;
 
 export async function ensureLanguages() {
   if (!languagesReady) {
-    languagesReady = ensureLanguagesUncached().catch((error) => {
+    languagesReady = inWorld(false, ensureLanguagesUncached).catch((error) => {
       languagesReady = null;
       throw error;
     });
@@ -71,7 +72,8 @@ async function ensureLanguagesUncached() {
         where: { key: "app.home" },
         data: {
           value: {
-            sections: value.sections ?? defaultHomeSections,
+            ...(value as Prisma.JsonObject),
+            sections: (value.sections ?? defaultHomeSections) as Prisma.InputJsonValue,
             website: value.website || "https://gbtfinafrica.com",
             social: [{ title: "GBTF IN AFRICA on YouTube", url: "https://www.youtube.com/@GBTFINAFRICA" }],
           },
@@ -96,8 +98,6 @@ export async function enabledLanguages() {
 }
 
 export function normalizeLanguage(code?: string | null) {
-  return String(code ?? "en")
-    .trim()
-    .toLowerCase()
-    .split(/[-_]/)[0] || "en";
+  const value = String(code ?? "en").trim().toLowerCase().split(/[-_,;]/)[0];
+  return /^[a-z]{2,3}$/.test(value) ? value : "en";
 }

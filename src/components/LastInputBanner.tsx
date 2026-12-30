@@ -30,8 +30,8 @@ export function LastInputBanner({
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: "#F3E8FF",
-    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 10,
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
   text: { color: colors.text, fontWeight: "600" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   use: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 },
-  useText: { color: colors.white, fontWeight: "700" },
+  useText: { color: colors.white, fontWeight: "600" },
   skip: { borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border },
-  skipText: { color: colors.primary, fontWeight: "700" },
+  skipText: { color: colors.primary, fontWeight: "600" },
 });

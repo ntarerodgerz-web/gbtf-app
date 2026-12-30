@@ -4,6 +4,8 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
+    "deploy": "node scripts/deploy.mjs",
+    "phone": "node scripts/phone.mjs",
     "android": "expo run:android",
     "build:apk": "eas build -p android --profile preview",
     "build:android": "eas build -p android --profile production",

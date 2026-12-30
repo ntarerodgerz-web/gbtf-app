@@ -7,7 +7,7 @@ import { SignaturePad, type SignaturePadHandle } from "../src/components/Signatu
 import { ThankYouScreen } from "../src/components/ThankYouScreen";
 import { api } from "../src/lib/api";
 import { useAuthStore } from "../src/store/auth";
-import { useLocaleStore } from "../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../src/store/locale";
 import { colors } from "../src/theme";
 
 type Payment = {
@@ -36,6 +36,7 @@ export default function PaymentReviewScreen() {
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const translate = useLocaleStore((state) => state.t);
+  const language = useLocaleStore((state) => state.language);
   const signatureRef = useRef<SignaturePadHandle>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [firstName, setFirstName] = useState(user?.profile?.firstName ?? "");
@@ -49,10 +50,11 @@ export default function PaymentReviewScreen() {
   const refreshData = useCallback(() => {
     if (!token || !id) return;
     return api
-      .payment(token, id)
+      .payment(token, id, language)
       .then((result) => setPayment(result.payment))
       .catch((err) => setError(err instanceof Error ? err.message : "This payment could not be opened."));
-  }, [token, id]);
+  }, [token, id, language]);
+  useTranslationsReady(refreshData);
 
   useEffect(() => {
     refreshData();
@@ -108,12 +110,12 @@ export default function PaymentReviewScreen() {
           <Text style={styles.meta}>{translate("Unique Payment Reference")}: {payment.uniquePaymentReference}</Text>
           <Text style={styles.meta}>{translate("Recipient Full Name")}: {payment.recipientFirstName} {payment.recipientLastName}</Text>
           <Text style={styles.meta}>{translate("Recipient Email")}: {payment.recipientEmail}</Text>
-          <Text style={styles.meta}>{translate("Recipient Country")}: {payment.recipientCountry}</Text>
+          <Text style={styles.meta}>{translate("Recipient Country")}: {translate(payment.recipientCountry ?? "")}</Text>
           <Text style={styles.meta}>{translate("Payment Amount")}: {payment.paymentAmountUsd} USD</Text>
           <Text style={styles.meta}>{translate("Amount in Local Currency")}: {payment.amountLocalCurrency ?? ""}</Text>
           <Text style={styles.meta}>{translate("Currency Sent")}: {payment.currencySent}</Text>
           <Text style={styles.meta}>{translate("Payment Date")}: {String(payment.paymentDate).slice(0, 10)}</Text>
-          <Text style={styles.meta}>{translate("Payment Method")}: {payment.paymentMethod}</Text>
+          <Text style={styles.meta}>{translate("Payment Method")}: {translate(payment.paymentMethod ?? "")}</Text>
           <Text style={styles.meta}>{translate("Transaction Reference (if available)")}: {payment.transactionReference ?? ""}</Text>
           <Text style={styles.meta}>{translate("Financial Manager Full Name")}: {payment.managerFirstName} {payment.managerLastName}</Text>
           <Text style={styles.meta}>{translate("Financial Manager Email")}: {payment.managerEmail}</Text>
@@ -155,6 +157,6 @@ export default function PaymentReviewScreen() {
 const styles = StyleSheet.create({
   meta: { color: colors.text, lineHeight: 22 },
   error: { color: colors.danger },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

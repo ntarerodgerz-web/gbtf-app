@@ -1,14 +1,15 @@
 import { useCallback, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { Screen } from "../../src/components/Screen";
 import { FormField, DropdownField } from "../../src/components/FormField";
+import { Button, StatusBadge, ui } from "../../src/components/ReviewUi";
 import { AuthRequired } from "../../src/components/AuthRequired";
 import { API_URL, api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
-import { useLocaleStore } from "../../src/store/locale";
-import { colors, spacing } from "../../src/theme";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
+import { colors } from "../../src/theme";
 
 const types = ["Post", "Announcement", "Update", "Message", "Article", "Video", "Livestream"] as const;
 const typeCodes: Record<(typeof types)[number], string> = {
@@ -23,6 +24,7 @@ const typeCodes: Record<(typeof types)[number], string> = {
 
 export default function CreateScreen() {
   const token = useAuthStore((state) => state.accessToken);
+  const language = useLocaleStore((state) => state.language);
   const translate = useLocaleStore((state) => state.t);
   const [type, setType] = useState<(typeof types)[number]>("Post");
   const [title, setTitle] = useState("");
@@ -35,8 +37,9 @@ export default function CreateScreen() {
 
   const loadMine = useCallback(() => {
     if (!token) return;
-    return api.myPosts(token).then((result) => setMine(result.posts)).catch(() => undefined);
-  }, [token]);
+    return api.myPosts(token, language).then((result) => setMine(result.posts)).catch(() => undefined);
+  }, [token, language]);
+  useTranslationsReady(loadMine);
 
   useFocusEffect(
     useCallback(() => {
@@ -86,6 +89,7 @@ export default function CreateScreen() {
         contentType: typeCodes[type],
         category: category.trim() || undefined,
         imageIds: images.map((item) => item.id),
+        language,
       });
       setTitle("");
       setBody("");
@@ -102,28 +106,30 @@ export default function CreateScreen() {
 
   return (
     <Screen onRefresh={loadMine} title="Create" subtitle="Submit a post, announcement, update, or other public item for approval.">
+      <View style={ui.panel}>
       <DropdownField label="Content type" options={types} value={type} onChange={(value) => setType(value as (typeof types)[number])} />
       <FormField label="Title" value={title} onChangeText={setTitle} required />
       <FormField label="Content" value={body} onChangeText={setBody} multiline required />
       <FormField label="Category" value={category} onChangeText={setCategory} />
-      <Pressable onPress={addImages} style={styles.secondary}>
-        <Text style={styles.secondaryText}>{translate("Add featured images")}</Text>
-      </Pressable>
-      <View style={styles.previewRow}>
-        {images.map((item) => (
-          <Image key={item.id} source={{ uri: item.uri || `${API_URL}/files/${item.id}/thumb` }} style={styles.preview} />
-        ))}
+      <Button title="Add featured images" icon="image-outline" tone="secondary" onPress={addImages} />
+      {images.length ? (
+        <View style={styles.previewRow}>
+          {images.map((item) => (
+            <Image key={item.id} source={{ uri: item.uri || `${API_URL}/files/${item.id}/thumb` }} style={styles.preview} />
+          ))}
+        </View>
+      ) : null}
+      <Button title={busy ? "Saving..." : "Submit for approval"} onPress={submit} disabled={busy} />
+      {message ? <Text style={ui.body}>{translate(message)}</Text> : null}
       </View>
-      <Pressable onPress={submit} disabled={busy} style={styles.button}>
-        <Text style={styles.buttonText}>{translate(busy ? "Saving..." : "Submit for approval")}</Text>
-      </Pressable>
-      {message ? <Text style={styles.message}>{translate(message)}</Text> : null}
-      <Text style={styles.heading}>{translate("My submissions")}</Text>
+      {mine.length ? <Text style={[ui.heading, styles.heading]}>{translate("My submissions")}</Text> : null}
       {mine.map((item) => (
-        <View key={item.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{item.title}</Text>
-          <Text style={styles.meta}>{translate(item.status)}</Text>
-          {item.reviewNote ? <Text style={styles.meta}>{item.reviewNote}</Text> : null}
+        <View key={item.id} style={ui.row}>
+          <View style={ui.rowHead}>
+            <Text style={ui.rowTitle}>{item.title}</Text>
+            <StatusBadge status={item.status} />
+          </View>
+          {item.reviewNote ? <Text style={ui.meta}>{item.reviewNote}</Text> : null}
         </View>
       ))}
     </Screen>
@@ -131,15 +137,7 @@ export default function CreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  secondary: { borderWidth: 1, borderColor: colors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-  secondaryText: { color: colors.primary, fontWeight: "700" },
   previewRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  preview: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.border },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700" },
-  message: { color: colors.text },
-  heading: { marginTop: spacing.md, color: colors.text, fontWeight: "700", fontSize: 16 },
-  card: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 4 },
-  cardTitle: { color: colors.text, fontWeight: "700" },
-  meta: { color: colors.muted },
+  preview: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.border },
+  heading: { marginTop: 8 },
 });

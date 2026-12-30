@@ -8,6 +8,7 @@ import { ThankYouScreen } from "../src/components/ThankYouScreen";
 import { api } from "../src/lib/api";
 import { useAuthStore } from "../src/store/auth";
 import { useLocaleStore } from "../src/store/locale";
+import { dashboardOnProfile } from "../src/components/Dashboard";
 import { OfficialDocument } from "../src/components/OfficialDocument";
 import { colors } from "../src/theme";
 
@@ -86,8 +87,8 @@ export default function ContractCountersignScreen() {
         token={token}
         pdfPath={`/pdfs/contracts/${saved.id}`}
         filename={`gbtf-contract-${saved.id}.pdf`}
-        backTitle="Back to Home"
-        onBack={() => router.replace("/(tabs)")}
+        backTitle={dashboardOnProfile(user) ? "Back to Profile" : "Back to Home"}
+        onBack={() => router.replace(dashboardOnProfile(user) ? "/(tabs)/profile" : "/(tabs)")}
       />
     );
   }
@@ -97,7 +98,7 @@ export default function ContractCountersignScreen() {
       {contract ? (
         <>
           <Text style={styles.meta}>
-            {contract.signerFirstName} {contract.signerLastName} signed on {String(contract.signedAt).slice(0, 10)}.
+            {contract.signerFirstName} {contract.signerLastName} · {translate("Signed on")} {String(contract.signedAt).slice(0, 10)}
           </Text>
           <OfficialDocument text={contract.body} documentId={`signed-contract:${contract.id}`} />
         </>
@@ -134,9 +135,9 @@ export default function ContractCountersignScreen() {
 }
 
 const styles = StyleSheet.create({
-  meta: { color: colors.text, fontWeight: "700" },
+  meta: { color: colors.text, fontWeight: "600" },
   body: { color: colors.text, lineHeight: 22 },
   error: { color: colors.danger },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

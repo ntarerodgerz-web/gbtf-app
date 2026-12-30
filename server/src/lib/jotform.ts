@@ -4,7 +4,8 @@ import { AppError } from "./errors.js";
 import { mapPendingJotformSubmissions } from "./jotformMap.js";
 import { prisma } from "./prisma.js";
 
-const jotformBase = "https://api.jotform.com";
+// A different address is only honoured outside production, for local testing.
+const jotformBase = (config.nodeEnv !== "production" && process.env.JOTFORM_API_BASE) || "https://api.jotform.com";
 
 export const knownJotformForms = [
   { id: "242433212574046", title: "Trainers Details" },
@@ -28,21 +29,41 @@ export function jotformConfigured() {
   return Boolean(config.jotformApiKey);
 }
 
-async function jotformGet<T>(path: string) {
+export class JotformRejected extends AppError {
+  constructor(message: string, public jotformCode: number) {
+    super(502, "JOTFORM_ERROR", message);
+  }
+}
+
+async function jotformCall<T>(path: string, body?: URLSearchParams) {
   if (!config.jotformApiKey) {
     throw new AppError(400, "JOTFORM_KEY_MISSING", "Set JOTFORM_API_KEY on the server before importing Jotform records.");
   }
-  const joiner = path.includes("?") ? "&" : "?";
-  const response = await fetch(`${jotformBase}${path}${joiner}apiKey=${encodeURIComponent(config.jotformApiKey)}`);
+  const response = await fetch(`${jotformBase}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { APIKEY: config.jotformApiKey },
+    body,
+    signal: AbortSignal.timeout(body ? 30000 : 120000),
+  });
   const payload = (await response.json().catch(() => ({}))) as {
     responseCode?: number;
     message?: string;
     content?: T;
   };
-  if (!response.ok || (payload.responseCode && payload.responseCode >= 400) || payload.content == null) {
+  const code = payload.responseCode ?? response.status;
+  if (code >= 400 && code < 500) throw new JotformRejected(payload.message || "Jotform refused the request.", code);
+  if (!response.ok || code >= 400 || payload.content == null) {
     throw new AppError(502, "JOTFORM_ERROR", payload.message || "Jotform could not be reached.");
   }
   return payload.content;
+}
+
+export function jotformGet<T>(path: string) {
+  return jotformCall<T>(path);
+}
+
+export function jotformPost<T>(path: string, body: URLSearchParams) {
+  return jotformCall<T>(path, body);
 }
 
 export async function rememberKnownForms() {
@@ -100,6 +121,7 @@ export async function discoverJotform() {
           submittedAt: submission.created_at ? new Date(submission.created_at) : null,
           modifiedAt: submission.updated_at ? new Date(submission.updated_at) : null,
           rawJson: full as Prisma.InputJsonValue,
+          ...(String(form.id) === "250868164977070" ? { mappingStatus: "PENDING" } : {}),
         },
         create: {
           id: String(submission.id),

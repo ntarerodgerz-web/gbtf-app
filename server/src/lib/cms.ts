@@ -1,7 +1,13 @@
 import { Prisma } from "@prisma/client";
-import { prisma } from "./prisma.js";
+import { inDemoWorld, inWorld, prisma } from "./prisma.js";
 import { ensureLanguages, normalizeLanguage } from "./languages.js";
-import { translateField } from "./translate.js";
+import { localize } from "./translate.js";
+
+export function slideshowSettings(home: unknown) {
+  const saved = ((home ?? {}) as { slideshow?: { effect?: string; seconds?: number } }).slideshow ?? {};
+  const seconds = Number(saved.seconds);
+  return { effect: saved.effect === "fade" ? "fade" : "slide", seconds: Number.isFinite(seconds) && seconds > 0 ? Math.min(30, Math.max(2, Math.round(seconds))) : 4 };
+}
 
 export function canSeeVisibility(
   visibility: string | null | undefined,
@@ -11,6 +17,7 @@ export function canSeeVisibility(
   if (value === "PUBLIC") return true;
   if (!auth) return false;
   if (value === "REGISTERED") return true;
+  if (inDemoWorld()) return false;
   if (value === "ADMIN") {
     return auth.roles.includes("super_administrator") || auth.permissions.includes("platform.manage");
   }
@@ -94,7 +101,7 @@ let cmsReady: Promise<void> | null = null;
 
 export async function ensureCmsDefaults() {
   if (!cmsReady) {
-    cmsReady = ensureCmsDefaultsUncached().catch((error) => {
+    cmsReady = inWorld(false, ensureCmsDefaultsUncached).catch((error) => {
       cmsReady = null;
       throw error;
     });
@@ -195,18 +202,30 @@ export async function publishDueContent() {
   }
 }
 
-async function localizeText(entityType: string, entityId: string, field: string, text: string | null | undefined, sourceLang: string, targetLang: string) {
-  if (!text) return { text: text ?? "", original: text ?? "" };
-  if (normalizeLanguage(sourceLang) === normalizeLanguage(targetLang)) return { text, original: text };
-  const result = await translateField({ entityType, entityId, field, text, sourceLang, targetLang }, false);
-  return { text: result.text, original: text };
+const localizeText = localize;
+
+export async function localizeFormFields(form: { id: string; fields: unknown; originalLanguage: string }, lang: string) {
+  const fields = Array.isArray(form.fields) ? form.fields : [];
+  return Promise.all(
+    fields.map(async (field, index) => {
+      const item = field as { key?: string; label?: string; type?: string; required?: boolean; options?: string[] };
+      const key = "field." + (item.key || index);
+      const [label, options] = await Promise.all([
+        localize("FormDefinition", form.id, key + ".label", item.label, form.originalLanguage, lang),
+        Array.isArray(item.options)
+          ? Promise.all(item.options.map(async (option, at) => (typeof option === "string" ? (await localize("FormDefinition", form.id, key + ".option." + at, option, form.originalLanguage, lang)).text : option)))
+          : item.options,
+      ]);
+      return { ...item, label: item.label ? label.text : item.label, options, originalOptions: item.options, originalLabel: item.label };
+    }),
+  );
 }
 
 export async function publishedAppConfig(auth?: { roles: string[]; permissions: string[] } | null, language = "en") {
   const lang = normalizeLanguage(language);
   await ensureCmsDefaults();
-  await publishDueContent();
-  const [theme, pages, menus, announcements, forms] = await Promise.all([
+  await inWorld(false, publishDueContent);
+  const [theme, pages, menus, announcements, forms, home] = await Promise.all([
     prisma.systemSetting.findUnique({ where: { key: "app.theme" } }),
     prisma.appPage.findMany({
       where: { status: "PUBLISHED", visible: true, archivedAt: null },
@@ -222,6 +241,7 @@ export async function publishedAppConfig(auth?: { roles: string[]; permissions: 
       where: { status: "PUBLISHED", visible: true, archivedAt: null },
       orderBy: { title: "asc" },
     }),
+    prisma.systemSetting.findUnique({ where: { key: "app.home" } }),
   ]);
   const themeValue = (theme?.value ?? {}) as { published?: typeof defaultTheme };
   const publishedTheme = themeValue.published ?? defaultTheme;
@@ -276,6 +296,7 @@ export async function publishedAppConfig(auth?: { roles: string[]; permissions: 
     ),
   );
   return {
+    slideshow: slideshowSettings(home?.value),
     theme: { ...publishedTheme, tagline: tagline.text, originalTagline: publishedTheme.tagline },
     pages: localizedPages,
     menus: localizedMenus,
@@ -309,7 +330,7 @@ export async function publishedAppConfig(auth?: { roles: string[]; permissions: 
             originalTitle: form.title,
             description: description.text,
             originalDescription: form.description,
-            fields: form.fields,
+            fields: await localizeFormFields(form, lang),
             visibility: form.visibility,
             publicSubmit: form.publicSubmit,
             originalLanguage: form.originalLanguage,

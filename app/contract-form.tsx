@@ -247,21 +247,21 @@ export default function ContractFormScreen() {
 
 const styles = StyleSheet.create({
   body: { color: colors.text, lineHeight: 22 },
-  commitment: { color: colors.text, fontWeight: "700", lineHeight: 22 },
+  commitment: { color: colors.text, fontWeight: "600", lineHeight: 22 },
   pendingNote: { color: colors.muted, lineHeight: 20 },
   agree: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 10,
     padding: 14,
     backgroundColor: colors.white,
   },
-  agreeOn: { borderColor: colors.primary, backgroundColor: "#F3E8FF" },
+  agreeOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   agreeText: { color: colors.text, lineHeight: 20 },
-  star: { color: colors.text, fontWeight: "700" },
+  star: { color: colors.danger, fontWeight: "600" },
   starInvalid: { color: colors.danger },
   invalid: { borderColor: colors.danger },
   error: { color: colors.danger },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

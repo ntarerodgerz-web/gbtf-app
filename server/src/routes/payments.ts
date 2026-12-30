@@ -1,13 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
-import { prisma } from "../lib/prisma.js";
+import { inDemoWorld, prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { writeAudit } from "../lib/audit.js";
 import { notifyUser } from "../lib/notify.js";
 import { emailConfigured, sendNotificationEmail } from "../lib/mail.js";
 import { buildPaymentReceiptPdf } from "../lib/pdf.js";
 import { saveUploadedFile } from "../lib/files.js";
+import { normalizeLanguage } from "../lib/languages.js";
+import { localize, withTranslationBudget } from "../lib/translate.js";
 
 function paymentReviewUrl(id: string) {
   return `gbtf://payment-review?id=${encodeURIComponent(id)}`;
@@ -117,7 +119,12 @@ paymentsRouter.get("/:id", async (req: AuthedRequest, res, next) => {
     const payment = await prisma.paymentInitiation.findFirst({ where: { id: String(req.params.id), archivedAt: null } });
     if (!payment) throw new AppError(404, "NOT_FOUND", "Payment record not found.");
     if (!(await canView(req.auth, payment))) throw new AppError(403, "FORBIDDEN", "You do not have permission to do that.");
-    res.json({ payment: serialize(payment) });
+    if (!req.query.lang || !payment.notes || payment.senderUserId === req.auth!.sub) {
+      res.json({ payment: serialize(payment) });
+      return;
+    }
+    const result = await withTranslationBudget(() => localize("PaymentInitiation", payment.id, "notes", payment.notes, "auto", normalizeLanguage(String(req.query.lang))));
+    res.json({ payment: { ...serialize(payment), notes: result.value.text }, translationPending: result.pending > 0 });
   } catch (error) {
     next(error);
   }
@@ -133,6 +140,8 @@ paymentsRouter.post("/", async (req: AuthedRequest, res, next) => {
     if (![...methods, body.paymentMethod].includes(body.paymentMethod as (typeof methods)[number]) && body.paymentMethod.trim().length < 2) {
       throw new AppError(400, "VALIDATION_ERROR", "Payment Method is required.");
     }
+    // References are unique across the table, so demo payments keep to their own range.
+    if (inDemoWorld() && !body.uniquePaymentReference.trim().startsWith("DEMO-")) body.uniquePaymentReference = `DEMO-${body.uniquePaymentReference.trim()}`;
     const existing = await prisma.paymentInitiation.findUnique({ where: { uniquePaymentReference: body.uniquePaymentReference.trim() } });
     if (existing) throw new AppError(409, "CONFLICT", "This Unique Payment Reference is already recorded.");
     const paymentDate = new Date(body.paymentDate);
@@ -177,7 +186,7 @@ paymentsRouter.post("/", async (req: AuthedRequest, res, next) => {
         actionUrl: paymentReviewUrl(payment.id),
         actionLabel: "Review",
       }).catch(() => undefined);
-    } else if (emailConfigured()) {
+    } else if (emailConfigured() && !inDemoWorld()) {
       await sendNotificationEmail({
         to: payment.recipientEmail,
         name: recipientName,
@@ -244,7 +253,7 @@ paymentsRouter.post("/:id/sign", async (req: AuthedRequest, res, next) => {
         entityId: signed.id,
       }).catch(() => undefined);
     }
-    if (pdf && emailConfigured()) {
+    if (pdf && emailConfigured() && !inDemoWorld()) {
       const sender = signed.senderUserId ? await prisma.user.findUnique({ where: { id: signed.senderUserId } }) : null;
       const senderEmail = sender?.email || signed.managerEmail;
       await sendNotificationEmail({

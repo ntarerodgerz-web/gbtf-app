@@ -8,8 +8,10 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { defaultTheme, ensureCmsDefaults, publishDueContent } from "../lib/cms.js";
 import { writeAudit } from "../lib/audit.js";
-import { queueEntityTranslations } from "../lib/translate.js";
+import { detectLanguageSoon, queueEntityTranslations } from "../lib/translate.js";
+import { scheduleTranslationSweep } from "../lib/translationSweep.js";
 import { saveUploadedFile } from "../lib/files.js";
+import { approvePost, publishPostImages, rejectPost } from "../lib/postReview.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
@@ -31,6 +33,11 @@ adminCmsRouter.use(requireAuth, async (req: AuthedRequest, res, next) => {
     return;
   }
   next(new AppError(403, "FORBIDDEN", "You do not have permission to open this module."));
+});
+
+adminCmsRouter.use((req, res, next) => {
+  if (req.method !== "GET") res.on("finish", () => res.statusCode < 400 && scheduleTranslationSweep());
+  next();
 });
 
 const blockSchema = z.array(z.record(z.string(), z.unknown()));
@@ -410,38 +417,9 @@ adminCmsRouter.get("/posts", async (_req, res, next) => {
   }
 });
 
-async function publishPostImages(post: { featuredImageId: string | null; mediaJson: unknown }) {
-  const media = post.mediaJson && typeof post.mediaJson === "object" ? (post.mediaJson as { imageIds?: unknown }) : null;
-  const ids = Array.isArray(media?.imageIds) ? media.imageIds.filter((item): item is string => typeof item === "string") : [];
-  if (post.featuredImageId) ids.push(post.featuredImageId);
-  if (!ids.length) return;
-  await prisma.uploadedFile.updateMany({
-    where: { id: { in: [...new Set(ids)] } },
-    data: { visibility: "PUBLIC", publishedAt: new Date() },
-  });
-}
-
 adminCmsRouter.post("/posts/:id/approve", async (req: AuthedRequest, res, next) => {
   try {
-    const post = await prisma.announcement.update({
-      where: { id: String(req.params.id) },
-      data: { status: "PUBLISHED", published: true, publishedAt: new Date(), reviewNote: null },
-    });
-    await publishPostImages(post);
-    queueEntityTranslations("Announcement", post.id, { title: post.title, body: post.body }, post.originalLanguage).catch(() => undefined);
-    if (post.createdById) {
-      const { notifyUser } = await import("../lib/notify.js");
-      await notifyUser({
-        userId: post.createdById,
-        category: "posts",
-        copyKey: "post.approved",
-        vars: { title: post.title },
-        entityType: "Announcement",
-        entityId: post.id,
-      });
-    }
-    await writeAudit({ userId: req.auth!.sub, action: "cms.post.approve", entity: "Announcement", entityId: post.id });
-    res.json({ post });
+    res.json({ post: await approvePost(String(req.params.id), req.auth!.sub) });
   } catch (error) {
     next(error);
   }
@@ -450,23 +428,7 @@ adminCmsRouter.post("/posts/:id/approve", async (req: AuthedRequest, res, next) 
 adminCmsRouter.post("/posts/:id/reject", async (req: AuthedRequest, res, next) => {
   try {
     const body = z.object({ reviewNote: z.string().trim().max(500).optional() }).parse(req.body ?? {});
-    const post = await prisma.announcement.update({
-      where: { id: String(req.params.id) },
-      data: { status: "REJECTED", published: false, reviewNote: body.reviewNote || "This submission was not approved." },
-    });
-    if (post.createdById) {
-      const { notifyUser } = await import("../lib/notify.js");
-      await notifyUser({
-        userId: post.createdById,
-        category: "posts",
-        copyKey: "post.rejected",
-        vars: { title: post.title },
-        entityType: "Announcement",
-        entityId: post.id,
-      });
-    }
-    await writeAudit({ userId: req.auth!.sub, action: "cms.post.reject", entity: "Announcement", entityId: post.id });
-    res.json({ post });
+    res.json({ post: await rejectPost(String(req.params.id), req.auth!.sub, body.reviewNote) });
   } catch (error) {
     next(error);
   }
@@ -502,7 +464,7 @@ adminCmsRouter.post("/posts", async (req: AuthedRequest, res, next) => {
         createdById: req.auth!.sub,
         status: "DRAFT",
         visibility: "PUBLIC",
-        originalLanguage: "en",
+        originalLanguage: await detectLanguageSoon(body.title + "\n" + body.body, "en"),
         homeSection:
           body.homeSection ||
           (body.contentType === "NEWS"
@@ -552,6 +514,7 @@ adminCmsRouter.put("/posts/:id", async (req: AuthedRequest, res, next) => {
       data: {
         title: body.title,
         body: body.body,
+        originalLanguage: body.body ? await detectLanguageSoon(body.body, "en") : undefined,
         contentType: body.contentType,
         featuredImageId: body.featuredImageId ?? undefined,
         mediaJson: body.mediaJson as Prisma.InputJsonValue | undefined,

@@ -1,10 +1,15 @@
 import nodemailer from "nodemailer";
 import { config } from "../config.js";
 import { normalizeLanguage } from "./languages.js";
+import { inDemoWorld, isDemoEmail } from "./prisma.js";
 
 export function emailConfigured() {
   return Boolean(config.smtpHost && config.smtpFrom);
 }
+
+export type MailSender = { name: string; email: string; replyTo: string };
+
+export const defaultSenderAddress = () => /<([^>]+)>/.exec(config.smtpFrom)?.[1] ?? config.smtpFrom.trim();
 
 function transporter() {
   return nodemailer.createTransport({
@@ -70,12 +75,21 @@ export async function sendNotificationEmail(input: {
   attachments?: { filename: string; content: Buffer; contentType: string }[];
   actionUrl?: string;
   actionLabel?: string;
+  sender?: MailSender | null;
+  subjectPrefix?: string;
+  external?: boolean;
 }) {
+  if (inDemoWorld() || isDemoEmail(input.to)) {
+    return { status: "SKIPPED", detail: "Demo accounts do not send email." };
+  }
   if (!emailConfigured()) {
     return { status: "SKIPPED", detail: "SMTP is not configured." };
   }
   const language = normalizeLanguage(input.language);
-  const copy = mailCopy[language] ?? mailCopy.en;
+  const base = mailCopy[language] ?? mailCopy.en;
+  const copy = input.external ? { ...base, open: "", reason: "" } : base;
+  const prefix = input.subjectPrefix ?? "GBTF";
+  const sender = input.sender;
   const greeting = input.name ? copy.named.replace("{name}", input.name) : copy.hello;
   const dir = language === "ar" ? "rtl" : "ltr";
   const align = language === "ar" ? "right" : "left";
@@ -96,7 +110,7 @@ export async function sendNotificationEmail(input: {
               <td style="padding:24px;text-align:${align};">
                 <p style="margin:0 0 12px;font-size:16px;">${escapeHtml(greeting)}</p>
                 <h1 style="margin:0 0 12px;font-size:22px;color:#9111FF;">${escapeHtml(input.title)}</h1>
-                <p style="margin:0 0 20px;font-size:16px;line-height:1.5;">${escapeHtml(input.body)}</p>
+                <p style="margin:0 0 20px;font-size:16px;line-height:1.5;">${escapeHtml(input.body).replace(/\r?\n/g, "<br />")}</p>
                 ${
                   input.actionUrl
                     ? `<p style="margin:0 0 20px;"><a href="${escapeHtml(input.actionUrl)}" style="display:inline-block;background:#9111FF;color:#FFFFFF;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700;">${escapeHtml(input.actionLabel || "Review")}</a></p>`
@@ -119,9 +133,10 @@ export async function sendNotificationEmail(input: {
 </html>`;
   try {
     await transporter().sendMail({
-      from: config.smtpFrom,
+      from: sender ? { name: sender.name, address: sender.email || defaultSenderAddress() } : config.smtpFrom,
+      replyTo: sender?.replyTo || undefined,
       to: input.to,
-      subject: `GBTF: ${input.title}`,
+      subject: prefix ? `${prefix}: ${input.title}` : input.title,
       text: `${greeting}\n\n${input.title}\n\n${input.body}\n\n${input.actionUrl ? `${input.actionLabel || "Review"}: ${input.actionUrl}\n\n` : ""}${copy.open}\n${copy.reason}\n${copy.org}\nhttps://gbtfinafrica.com`,
       html,
       attachments: input.attachments,

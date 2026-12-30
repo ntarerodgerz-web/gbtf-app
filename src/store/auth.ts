@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, setRefreshAccessToken, type SessionUser } from "../lib/api";
+import { api, pauseOfflineQueue, setRefreshAccessToken, type SessionUser } from "../lib/api";
 import { deleteStoredValue, getStoredValue, setStoredValue } from "../lib/storage";
 
 const ACCESS_KEY = "gbtf.access";
@@ -14,6 +14,7 @@ type AuthState = {
   refreshToken: string | null;
   hydrate: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  demoLogin: (role: string) => Promise<void>;
   register: (body: { email: string; password: string; firstName: string; lastName: string; phone?: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -60,6 +61,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   async login(email, password) {
     const result = await api.login(email, password);
+    await setStoredValue(ACCESS_KEY, result.accessToken);
+    await setStoredValue(REFRESH_KEY, result.refreshToken);
+    set({ user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken });
+  },
+  async demoLogin(role) {
+    const result = await api.demoLogin(role);
+    const previous = get().refreshToken;
+    if (previous) api.logout(previous).catch(() => undefined);
     await setStoredValue(ACCESS_KEY, result.accessToken);
     await setStoredValue(REFRESH_KEY, result.refreshToken);
     set({ user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken });
@@ -120,3 +129,6 @@ async function refreshSession() {
 }
 
 setRefreshAccessToken(refreshSession);
+
+// Sample data from a demo account must never be sent later under a real account.
+useAuthStore.subscribe((state) => pauseOfflineQueue(Boolean(state.user?.isDemo)));

@@ -36,17 +36,23 @@ type AppConfigState = {
   load: (token?: string, language?: string) => Promise<void>;
 };
 
+let latest = 0;
+let loaded = false;
+
 export const useAppConfig = create<AppConfigState>((set) => ({
   config: fallback,
   async load(token, language = "en") {
+    const turn = ++latest;
     try {
       const config = await api.appConfig(token, language);
+      if (turn !== latest) return;
+      loaded = true;
       if (config.theme?.colors?.primary) colors.primary = config.theme.colors.primary;
       if (config.theme?.colors?.gold) colors.gold = config.theme.colors.gold;
-      if (config.theme?.colors?.background) colors.background = config.theme.colors.background;
+      if (config.theme?.colors?.background && config.theme.colors.background.toUpperCase() !== "#F7F4FB") colors.background = config.theme.colors.background;
       set({ config });
     } catch {
-      set({ config: fallback });
+      if (!loaded) set({ config: fallback });
     }
   },
 }));

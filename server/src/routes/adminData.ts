@@ -9,10 +9,25 @@ import { writeAudit } from "../lib/audit.js";
 import { jotformAnswers, jotformCountry, jotformStatus, jotformSubmitter } from "../lib/jotformAnswers.js";
 import { publicAnswers, storedSubmissions, unlinkedSubmissions, type StoredSubmission } from "../lib/jotformStore.js";
 import { adminJotformRouter } from "./adminJotform.js";
+import { canDecide, hasFullDataAccess, isPlatformAdmin, reportScope, reviewReport, scopedWhere } from "../lib/reportAccess.js";
+import { reportFields } from "../lib/reportFields.js";
+import { exportFilename, importedAttachmentNames, namingRules, namesForFiles, namingSelect, reportPdfName } from "../lib/reportNames.js";
+import { reportPhotos, translateReportToEnglish } from "../lib/reportView.js";
+import { nudgeAutoSync } from "../lib/jotformSync.js";
+import { forgetTotals } from "../lib/reportTotals.js";
+import { adminReportTotalsRouter } from "./adminReportTotals.js";
 
 export const adminDataRouter = Router();
 adminDataRouter.use(requireAuth, requireAdminModule("data"));
 adminDataRouter.use("/jotform", adminJotformRouter);
+
+// Report reviewers only reach the overview and the reports in their own area.
+adminDataRouter.use((req: AuthedRequest, _res, next) => {
+  const auth = req.auth!;
+  const path = req.path.toLowerCase();
+  const open = /^\/(overview|reports|users|audit|share)(\/|$)/.test(path);
+  next(open || hasFullDataAccess(auth) ? undefined : new AppError(403, "FORBIDDEN", "You do not have permission to open this module."));
+});
 
 function sendCsv(res: { setHeader: (k: string, v: string) => void; send: (b: string) => void }, filename: string, csv: string) {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -30,8 +45,29 @@ async function storedById() {
   return new Map<string, StoredSubmission>([...byForm.values()].flat().map((item) => [item.id, item]));
 }
 
-adminDataRouter.get("/overview", async (_req, res, next) => {
+adminDataRouter.get("/overview", async (req: AuthedRequest, res, next) => {
   try {
+    if (!hasFullDataAccess(req.auth!)) {
+      const scope = await reportScope(req.auth!);
+      const where = scopedWhere(scope, {});
+      const [reports, pending, approved, recent] = await Promise.all([
+        prisma.report.count({ where }),
+        prisma.report.count({ where: scopedWhere(scope, { status: { in: ["SUBMITTED", "UNDER_REVIEW"] } }) }),
+        prisma.report.count({ where: scopedWhere(scope, { status: "APPROVED" }) }),
+        prisma.report.findMany({ where, orderBy: { submittedAt: "desc" }, take: 6, select: { id: true, reportType: true, submittedAt: true } }),
+      ]);
+      res.json({
+        limited: true,
+        level: scope.level,
+        places: scope.places,
+        reports,
+        pending,
+        approved,
+        recentAdded: [],
+        recentModified: recent.map((report) => ({ id: report.id, title: report.reportType.replaceAll("_", " "), module: "Report", at: report.submittedAt })),
+      });
+      return;
+    }
     const [
       users,
       reports,
@@ -113,7 +149,7 @@ adminDataRouter.get("/users", requireAdminModule("users"), async (req, res, next
       prisma.user.count({ where }),
       prisma.user.findMany({
         where,
-        include: { profile: { include: { country: true } }, roles: { include: { role: true } } },
+        include: { profile: { include: { country: true, region: true } }, roles: { include: { role: true } } },
         orderBy: query.sort === "email" ? { email: query.dir } : { createdAt: query.dir },
         skip: query.skip,
         take: query.pageSize,
@@ -130,6 +166,8 @@ adminDataRouter.get("/users", requireAdminModule("users"), async (req, res, next
         phone: user.profile?.phone ?? "",
         country: user.profile?.country?.name ?? "",
         role: user.roles.map((item) => item.role.code).join(", "),
+        roles: user.roles.map((item) => item.role.code),
+        region: user.profile?.region?.name ?? "",
         status: user.status,
         createdAt: user.createdAt,
       })),
@@ -173,6 +211,7 @@ adminDataRouter.get("/users/:id", requireAdminModule("users"), async (req, res, 
   try {
     const user = await prisma.user.findFirst({
       where: { id: String(req.params.id), deletedAt: null },
+      omit: { passwordHash: true },
       include: {
         profile: { include: { country: true, region: true } },
         roles: { include: { role: true } },
@@ -219,7 +258,9 @@ adminDataRouter.put("/users/:id/post-approval", requireAdminModule("users"), asy
 
 adminDataRouter.delete("/users/:id", requireAdminModule("users"), async (req: AuthedRequest, res, next) => {
   try {
-    const user = await prisma.user.findFirst({ where: { id: String(req.params.id), deletedAt: null } });
+    if (!isPlatformAdmin(req.auth!) && !req.auth!.permissions.includes("users.manage")) throw new AppError(403, "FORBIDDEN", "You do not have permission to delete users.");
+    const user = await prisma.user.findFirst({ where: { id: String(req.params.id), deletedAt: null }, include: { roles: { include: { role: true } } } });
+    if (user?.roles.some((item) => item.role.code === "super_administrator") && !isPlatformAdmin(req.auth!)) throw new AppError(403, "FORBIDDEN", "Only a Super Admin can manage Super Admin accounts.");
     if (!user) throw new AppError(404, "NOT_FOUND", "User not found.");
     if (user.id === req.auth!.sub) throw new AppError(400, "VALIDATION_ERROR", "You cannot delete your own account.");
     await prisma.user.update({ where: { id: user.id }, data: { deletedAt: new Date(), status: "DISABLED" } });
@@ -458,16 +499,19 @@ adminDataRouter.post("/submissions/:kind/:id/archive", async (req: AuthedRequest
   }
 });
 
-adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, next) => {
+adminDataRouter.use("/reports/totals", requireAdminModule("reports"), adminReportTotalsRouter);
+
+adminDataRouter.get("/reports", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
   try {
+    nudgeAutoSync();
+    const scope = await reportScope(req.auth!);
     const query = listQuery(req.query as Record<string, unknown>);
     const stored = await storedById();
     const needle = query.search.toLowerCase();
     const countryNeedle = query.country.toLowerCase();
     const storedReports = [...stored.values()].filter((item) => item.formId === "250868164977070");
     const status = query.status.toUpperCase();
-    const where = {
-      deletedAt: null,
+    const where = scopedWhere(scope, {
       ...(status ? { status: status as never } : {}),
       ...(query.search
         ? {
@@ -496,7 +540,7 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
       ...(String((req.query as Record<string, unknown>).language ?? "").trim()
         ? { originalLanguage: String((req.query as Record<string, unknown>).language).trim() }
         : {}),
-    };
+    });
     const [total, reports] = await Promise.all([
       prisma.report.count({ where }),
       prisma.report.findMany({
@@ -521,6 +565,7 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
       total,
       page: query.page,
       pageSize: query.pageSize,
+      canArchive: isPlatformAdmin(req.auth!),
       records: reports.map((item) => {
         const detail = item.churchPlanterReport ?? item.trainerReport ?? item.nationalReport ?? item.regionalReport ?? item.continentalReport;
         const name = detail && "firstName" in detail ? `${detail.firstName} ${detail.lastName}` : item.user?.profile ? `${item.user.profile.firstName} ${item.user.profile.lastName}` : "";
@@ -536,7 +581,9 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
           submittedAt: item.submittedAt,
           status: item.status,
           originalLanguage: item.originalLanguage,
-          translationStatus: item.translationStatus,
+          translationStatus: item.originalLanguage === "en" && item.translationStatus === "PENDING" ? "ORIGINAL" : item.translationStatus,
+          syncStatus: item.syncStatus,
+          canReview: canDecide(req.auth!, scope, item),
         };
       }),
     });
@@ -549,7 +596,7 @@ adminDataRouter.get("/reports/export", requireAdminModule("reports"), async (req
   try {
     const stored = await storedById();
     const reports = await prisma.report.findMany({
-      where: { deletedAt: null },
+      where: scopedWhere(await reportScope(req.auth!), {}),
       omit: { rawJson: true, translatedJson: true },
       include: { country: true, churchPlanterReport: true, trainerReport: true, nationalReport: true, regionalReport: true, continentalReport: true },
       orderBy: { submittedAt: "desc" },
@@ -557,7 +604,7 @@ adminDataRouter.get("/reports/export", requireAdminModule("reports"), async (req
     await writeAudit({ userId: req.auth!.sub, action: "data.reports.export", entity: "Report" });
     sendCsv(
       res,
-      "gbtf-reports.csv",
+      exportFilename((await namingRules()).exportWord, new Date(), await namingRules()),
       toCsv(
         ["Report ID", "Report Title", "Submitted By", "Country", "Date Submitted", "Status"],
         reports.map((item) => {
@@ -573,25 +620,49 @@ adminDataRouter.get("/reports/export", requireAdminModule("reports"), async (req
   }
 });
 
-adminDataRouter.get("/reports/:id", requireAdminModule("reports"), async (req, res, next) => {
+adminDataRouter.get("/reports/:id", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
   try {
+    const scope = await reportScope(req.auth!);
     const report = await prisma.report.findFirst({
-      where: { id: String(req.params.id), deletedAt: null },
+      where: scopedWhere(scope, { id: String(req.params.id) }),
       include: {
-        user: { select: { email: true } },
+        user: namingSelect.user,
+        country: namingSelect.country,
+        region: namingSelect.region,
         churchPlanterReport: true,
         trainerReport: true,
         nationalReport: true,
         regionalReport: true,
         continentalReport: true,
-        attachments: true,
+        attachments: namingSelect.attachments,
+        approvals: { orderBy: { createdAt: "desc" } },
       },
     });
     if (!report) throw new AppError(404, "NOT_FOUND", "Report not found.");
     const hasDetail = Boolean(report.churchPlanterReport ?? report.trainerReport ?? report.nationalReport ?? report.regionalReport ?? report.continentalReport);
+    if (report.originalLanguage !== "en" && report.translationStatus !== "COMPLETE") {
+      await Promise.race([translateReportToEnglish(report.id).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 8000))]);
+      Object.assign(report, await prisma.report.findUnique({ where: { id: report.id }, select: { translatedJson: true, translationStatus: true, translatedAt: true } }));
+    }
+    const fields = reportFields(report);
+    const english = (report.translationStatus === "COMPLETE" ? report.translatedJson : null) as Record<string, unknown> | null;
+    const imported = hasDetail ? null : importedDetail(report.jotformSubmissionId, report.rawJson);
+    if (imported) {
+      const names = importedAttachmentNames(report, await namingRules());
+      for (const answer of imported.answers) answer.files.forEach((file, index) => (file.name = names.get(`${answer.key}-${index}`) ?? file.name));
+    }
+    const actors = await prisma.user.findMany({ where: { id: { in: report.approvals.map((item) => item.actorId) } }, select: { id: true, email: true, profile: true } });
     res.json({
       report,
-      imported: hasDetail ? null : importedDetail(report.jotformSubmissionId, report.rawJson),
+      fields: fields.map((field) => ({ ...field, english: field.kind === "text" && typeof english?.[field.label] === "string" ? english[field.label] : field.value })),
+      photos: await reportPhotos(report),
+      history: report.approvals.map((item) => {
+        const actor = actors.find((entry) => entry.id === item.actorId);
+        return { ...item, reviewer: actor?.profile ? actor.profile.firstName + " " + actor.profile.lastName : (actor?.email ?? "") };
+      }),
+      canReview: canDecide(req.auth!, scope, report),
+      imported,
+      filename: reportPdfName(report, await namingRules()),
       submittedBy: jotformSubmitter(report.rawJson),
       country: jotformCountry(report.rawJson),
       submittedAt: report.submittedAt,
@@ -637,11 +708,17 @@ adminDataRouter.get("/conversations", async (_req, res, next) => {
 adminDataRouter.put("/reports/:id", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
   try {
     const body = z.object({ otherRoleDescription: z.string().optional(), status: z.enum(["SUBMITTED", "UNDER_REVIEW", "APPROVED", "REJECTED", "RETURNED"]).optional() }).parse(req.body);
+    const id = String(req.params.id);
+    if ((body.otherRoleDescription !== undefined || body.status === "SUBMITTED") && !isPlatformAdmin(req.auth!)) {
+      throw new AppError(403, "FORBIDDEN", "Only the Super Admin can edit a report.");
+    }
+    if (body.status && body.status !== "SUBMITTED") await reviewReport(req.auth!, id, body.status);
     const report = await prisma.report.update({
-      where: { id: String(req.params.id) },
+      where: { id },
       data: { otherRoleDescription: body.otherRoleDescription, status: body.status },
     });
     await writeAudit({ userId: req.auth!.sub, action: "data.report.update", entity: "Report", entityId: report.id });
+    forgetTotals();
     res.json({ report });
   } catch (error) {
     next(error);
@@ -650,7 +727,9 @@ adminDataRouter.put("/reports/:id", requireAdminModule("reports"), async (req: A
 
 adminDataRouter.post("/reports/:id/archive", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
   try {
+    if (!isPlatformAdmin(req.auth!)) throw new AppError(403, "FORBIDDEN", "Only the Super Admin can archive reports.");
     await prisma.report.update({ where: { id: String(req.params.id) }, data: { deletedAt: new Date() } });
+    forgetTotals();
     await writeAudit({ userId: req.auth!.sub, action: "data.report.archive", entity: "Report", entityId: String(req.params.id) });
     res.json({ ok: true });
   } catch (error) {
@@ -679,14 +758,15 @@ adminDataRouter.get("/documents", async (req, res, next) => {
       prisma.uploadedFile.count({ where }),
       prisma.uploadedFile.findMany({ where, orderBy: { createdAt: query.dir }, skip: query.skip, take: query.pageSize }),
     ]);
+    const standard = await namesForFiles(files.map((file) => file.id));
     res.json({
       total,
       page: query.page,
       pageSize: query.pageSize,
       records: files.map((file) => ({
         id: file.id,
-        name: file.title || file.originalName,
-        category: file.category ?? "Uncategorised",
+        name: (file.title && file.title !== file.originalName ? file.title : standard.get(file.id)) || file.title || file.originalName,
+        category: file.category ?? (standard.has(file.id) ? "Report attachment" : "Uncategorised"),
         uploadedBy: file.uploadedById ?? "",
         uploadedAt: file.createdAt,
         fileType: file.mimeType,

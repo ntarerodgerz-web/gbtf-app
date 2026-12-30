@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Tabs } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors } from "../../src/theme";
@@ -11,20 +11,21 @@ export default function TabsLayout() {
   const guest = !user;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.primary }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: colors.orange,
-          tabBarInactiveTintColor: colors.pink,
-          tabBarStyle: { backgroundColor: colors.white, borderTopColor: colors.border },
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.muted,
+          tabBarLabelStyle: { fontSize: 11, fontWeight: "500" },
+          tabBarStyle: { backgroundColor: colors.white, borderTopColor: colors.border, ...(Platform.OS === "web" ? { height: 60, paddingBottom: 6 } : {}) },
         }}
       >
         <Tabs.Screen
           name="index"
           options={{
             title: translate("home") || "Home",
-            tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "home" : "home-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -32,7 +33,7 @@ export default function TabsLayout() {
           options={{
             href: guest ? undefined : null,
             title: translate("about") || "About",
-            tabBarIcon: ({ color, size }) => <Ionicons name="information-circle" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "information-circle" : "information-circle-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -40,7 +41,7 @@ export default function TabsLayout() {
           options={{
             href: guest ? undefined : null,
             title: translate("updates") || "Updates",
-            tabBarIcon: ({ color, size }) => <Ionicons name="newspaper" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "newspaper" : "newspaper-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -48,7 +49,7 @@ export default function TabsLayout() {
           options={{
             href: guest ? undefined : null,
             title: translate("events") || "Events",
-            tabBarIcon: ({ color, size }) => <Ionicons name="calendar" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -56,7 +57,7 @@ export default function TabsLayout() {
           options={{
             href: guest ? undefined : null,
             title: translate("more") || "More",
-            tabBarIcon: ({ color, size }) => <Ionicons name="ellipsis-horizontal" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "ellipsis-horizontal" : "ellipsis-horizontal-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -64,7 +65,7 @@ export default function TabsLayout() {
           options={{
             href: user ? undefined : null,
             title: translate("reports") || "Reports",
-            tabBarIcon: ({ color, size }) => <Ionicons name="document-text" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "document-text" : "document-text-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -72,7 +73,7 @@ export default function TabsLayout() {
           options={{
             href: user ? undefined : null,
             title: translate("create") || "Create",
-            tabBarIcon: ({ color, size }) => <Ionicons name="add-circle" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "add-circle" : "add-circle-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -80,7 +81,7 @@ export default function TabsLayout() {
           options={{
             href: user ? undefined : null,
             title: translate("resources") || "Resources",
-            tabBarIcon: ({ color, size }) => <Ionicons name="folder" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "folder" : "folder-outline"} size={22} color={color} />,
           }}
         />
         <Tabs.Screen
@@ -88,7 +89,7 @@ export default function TabsLayout() {
           options={{
             href: user ? undefined : null,
             title: translate("profile") || "Profile",
-            tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
+            tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? "person" : "person-outline"} size={22} color={color} />,
           }}
         />
       </Tabs>

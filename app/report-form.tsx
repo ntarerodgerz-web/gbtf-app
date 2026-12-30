@@ -83,6 +83,7 @@ export default function ReportFormScreen() {
   const [images, setImages] = useState<(PickedPhoto | null)[]>([null, null, null]);
   const [error, setError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const lastInput = useLastFormInput<typeof values>(token, `report:${role}`);
@@ -106,7 +107,7 @@ export default function ReportFormScreen() {
       city: "",
       state: "",
       postal: "",
-      country: "",
+      country: user?.profile?.countryName && (countries as readonly string[]).includes(user.profile.countryName) ? user.profile.countryName : "",
       continentalDivision: "",
       reportedOn: "",
       peopleSaved: "",
@@ -258,6 +259,7 @@ export default function ReportFormScreen() {
       }
       const result = await api.submitReport(token, { ...body, attachmentFileIds, language });
       await lastInput.remember(values);
+      setSyncing(result.syncStatus === "PENDING");
       setSavedId(result.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The report could not be saved.");
@@ -300,13 +302,14 @@ export default function ReportFormScreen() {
     return (
       <ThankYouScreen
         title="Thank you"
-        subtitle="This report is stored in the GBTF database."
+        subtitle={user?.isDemo ? "This sample report is stored in the demo area." : "This report is stored in the GBTF database."}
+        detail={syncing ? translate("A copy is being sent to Jotform.") : undefined}
         reference={savedId}
         token={token}
         pdfPath={`/pdfs/reports/${savedId}`}
         filename={`gbtf-report-${savedId}.pdf`}
         backTitle="Back to Reports"
-        onBack={() => router.replace("/reports")}
+        onBack={() => router.replace("/reports?view=mine")}
       />
     );
   }
@@ -465,7 +468,7 @@ export default function ReportFormScreen() {
             <DateField label="Date" value={values.trainingDate} onChange={(value) => set("trainingDate", value)} />
           ) : null}
           <Text style={styles.section}>
-            {role === "Trainer" ? "Training Location" : role === "National Coordinator" ? "Location" : "Address"}
+            {translate(role === "Trainer" ? "Training Location" : role === "National Coordinator" ? "Location" : "Address")}
           </Text>
           <FormField label="Street Address" value={values.street} onChangeText={(value) => set("street", value)} />
           <FormField
@@ -589,9 +592,9 @@ export default function ReportFormScreen() {
 }
 
 const styles = StyleSheet.create({
-  section: { fontSize: 18, fontWeight: "700", color: colors.text, marginTop: 8 },
+  section: { fontSize: 18, fontWeight: "600", color: colors.text, marginTop: 8 },
   error: { color: colors.danger },
   saved: { color: colors.text, fontSize: 16 },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

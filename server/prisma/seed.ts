@@ -42,9 +42,9 @@ const permissions = [
 
 const rolePermissions: Record<string, string[]> = {
   super_administrator: permissions,
-  africa_director: ["reports.review", "reports.view_scope", "contracts.view", "resources.view"],
-  regional_director: ["reports.review", "reports.view_scope", "contracts.view", "resources.view"],
-  national_coordinator: ["reports.review", "reports.view_scope", "contracts.view", "resources.view", "beneficiaries.submit"],
+  africa_director: ["reports.submit", "reports.review", "reports.view_scope", "contracts.sign", "contracts.view", "resources.view"],
+  regional_director: ["reports.submit", "reports.review", "reports.view_scope", "contracts.sign", "contracts.view", "resources.view"],
+  national_coordinator: ["reports.submit", "reports.review", "reports.view_scope", "contracts.sign", "contracts.view", "resources.view", "beneficiaries.submit"],
   gbtf_trainer: ["reports.submit", "travel.submit", "contracts.sign", "resources.view"],
   church_planter: ["reports.submit", "contracts.sign", "resources.view"],
   financial_manager: ["travel.review", "resources.view", "audit.view", "admin.data", "payments.initiate"],

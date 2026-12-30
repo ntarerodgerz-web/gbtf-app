@@ -1,12 +1,15 @@
 import { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
+import { CardButton, ListGroup } from "../../src/components/CardButton";
+import { Avatar, Button, Detail, Empty, ui } from "../../src/components/ReviewUi";
+import { dashboardOnProfile, ProfileDashboard } from "../../src/components/Dashboard";
 import { LanguageSelector } from "../../src/components/LanguageSelector";
-import { useLocaleStore } from "../../src/store/locale";
-import { colors, spacing } from "../../src/theme";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
+import { colors } from "../../src/theme";
 
 const roleLabels: Record<string, string> = {
   super_administrator: "Super Administrator",
@@ -31,13 +34,20 @@ export default function ProfileScreen() {
   const refreshUser = useAuthStore((state) => state.refreshUser);
   const translate = useLocaleStore((state) => state.t);
   const language = useLocaleStore((state) => state.language);
+  const rtl = useLocaleStore((state) => state.rtl);
   const name = user?.profile ? `${user.profile.firstName} ${user.profile.lastName}` : translate("GBTF user");
   const [notifications, setNotifications] = useState<
-    { id: string; title: string; body: string; readAt: string | null; createdAt: string; entityType?: string | null; entityId?: string | null }[]
+    { id: string; title: string; originalTitle?: string; body: string; readAt: string | null; createdAt: string; entityType?: string | null; entityId?: string | null }[]
   >([]);
   const [prefs, setPrefs] = useState({ email: true, push: true });
   const [delivery, setDelivery] = useState({ emailConfigured: false, pushRegistered: false });
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const showDashboard = dashboardOnProfile(user);
+
+  useTranslationsReady(async () => {
+    if (token) setNotifications((await api.notifications(token, language)).notifications);
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -57,12 +67,39 @@ export default function ProfileScreen() {
     }, [token, refreshUser, language]),
   );
 
+  async function savePref(next: typeof prefs) {
+    if (!token) return;
+    const before = prefs;
+    setPrefs(next);
+    setPrefMessage(null);
+    try {
+      await api.saveNotificationPreferences(token, next);
+      setPrefMessage("Preferences saved.");
+    } catch (err) {
+      setPrefs(before);
+      setPrefMessage(err instanceof Error ? err.message : "Request failed");
+    }
+  }
+
+  const toggle = (key: "email" | "push", label: string) => (
+    <Switch
+      value={prefs[key]}
+      onValueChange={(value) => savePref({ ...prefs, [key]: value })}
+      trackColor={{ true: colors.primary, false: colors.inputBorder }}
+      thumbColor={colors.white}
+      {...({ activeThumbColor: colors.white } as object)}
+      accessibilityLabel={translate(label)}
+    />
+  );
+  const direction = rtl ? ui.rtl : null;
+  const roles = user?.roles.length ? user.roles.map((role, index) => translate(roleLabels[role] ?? user.roleNames?.[index] ?? roleLabel(role))).join(", ") : translate("Unassigned");
+
   return (
     <Screen
       title="Profile"
-      subtitle="Your GBTF account, role, language, and session."
       onRefresh={async () => {
         if (!token) return;
+        setRefresh((value) => value + 1);
         await refreshUser().catch(() => undefined);
         const [notes, preferences] = await Promise.all([
           api.notifications(token, language).catch(() => null),
@@ -75,116 +112,106 @@ export default function ProfileScreen() {
         }
       }}
     >
-      <LanguageSelector />
-      {!user ? (
-        <Pressable onPress={() => router.push("/login")} style={styles.button}>
-          <Text style={styles.buttonText}>{translate("Sign in")}</Text>
-        </Pressable>
-      ) : null}
-      <Pressable onPress={() => router.push("/privacy")}>
-        <Text style={styles.link}>{translate("Privacy Policy")}</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push("/terms")}>
-        <Text style={styles.link}>{translate("Terms of Use")}</Text>
-      </Pressable>
+      {!user ? <Button title="Sign in" onPress={() => router.push("/login")} /> : null}
       {user ? (
         <>
-          <View style={styles.card}>
-            <Text style={styles.name}>{name}</Text>
-            <Text style={styles.meta}>{user?.email}</Text>
-            <Text style={styles.meta}>{translate("Role")}: {user?.roles.length ? user.roles.map((role) => translate(roleLabel(role))).join(", ") : translate("Unassigned")}</Text>
-            <Text style={styles.meta}>
-              {user?.profile?.countryName || user?.profile?.regionName
-                ? [user.profile.countryName, user.profile.regionName ? translate(user.profile.regionName) : null].filter(Boolean).join(" · ")
-                : translate("Country and region will appear here after assignment.")}
-            </Text>
+          <View style={ui.panel}>
+            <View style={[styles.identity, rtl && styles.reverse]}>
+              <Avatar name={name} size={56} />
+              <View style={styles.identityText}>
+                <Text style={[styles.name, direction]}>{name}</Text>
+                <Text style={[ui.meta, direction]}>{user.email}</Text>
+              </View>
+            </View>
+            <View style={styles.facts}>
+              <Detail label="Role" value={roles} />
+              <Text style={[ui.meta, direction]}>
+                {user.profile?.countryName || user.profile?.regionName
+                  ? [user.profile.countryName ? translate(user.profile.countryName) : null, user.profile.regionName ? translate(user.profile.regionName) : null].filter(Boolean).join(" · ")
+                  : translate("Country and region will appear here after assignment.")}
+              </Text>
+            </View>
+            {user.isDemo ? <Button title="Switch role" icon="swap-horizontal" tone="secondary" onPress={() => router.push("/demo" as never)} /> : null}
           </View>
-          <View style={styles.card}>
-            <Text style={styles.name}>{translate("Notification preferences")}</Text>
-            <Text style={styles.meta}>{translate("In-app notifications stay on so you can always review GBTF updates.")}</Text>
-            <Pressable onPress={() => setPrefs((current) => ({ ...current, email: !current.email }))} style={styles.prefRow}>
-              <Text style={styles.meta}>{translate("Email notifications")}</Text>
-              <Text style={styles.noticeTitle}>{prefs.email ? translate("Yes") : translate("No")}</Text>
-            </Pressable>
-            <Pressable onPress={() => setPrefs((current) => ({ ...current, push: !current.push }))} style={styles.prefRow}>
-              <Text style={styles.meta}>{translate("Push notifications")}</Text>
-              <Text style={styles.noticeTitle}>{prefs.push ? translate("Yes") : translate("No")}</Text>
-            </Pressable>
-            <Text style={styles.meta}>
-              {translate("Email delivery")}: {delivery.emailConfigured ? translate("Ready") : translate("Not configured")}
-            </Text>
-            <Text style={styles.meta}>
-              {translate("Push delivery")}: {delivery.pushRegistered ? translate("Device registered") : translate("Device not registered")}
-            </Text>
-            {!delivery.emailConfigured ? (
-              <Text style={styles.meta}>{translate("Email will send after GBTF SMTP is configured on the server.")}</Text>
-            ) : null}
-            {!delivery.pushRegistered ? (
-              <Text style={styles.meta}>{translate("Push notifications need the installed GBTF Android app. Expo Go cannot receive remote Android push.")}</Text>
-            ) : null}
-            <Pressable
-              onPress={async () => {
-                if (!token) return;
-                await api.saveNotificationPreferences(token, prefs);
-                setPrefMessage(translate("Preferences saved."));
-              }}
-              style={styles.button}
-            >
-              <Text style={styles.buttonText}>{translate("Save preferences")}</Text>
-            </Pressable>
-            {prefMessage ? <Text style={styles.meta}>{prefMessage}</Text> : null}
-          </View>
-          <View style={styles.card}>
-            <Text style={styles.name}>{translate("Notifications")}</Text>
+
+          {showDashboard ? <ProfileDashboard key={user.id} refresh={refresh} /> : null}
+
+          <View style={styles.section}>
+            <Text style={[ui.heading, direction]}>{translate("Notifications")}</Text>
             {notifications.length ? (
-              notifications.map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => {
-                    if (token) api.readNotification(token, item.id).catch(() => undefined);
-                    setNotifications((current) => current.map((row) => (row.id === item.id ? { ...row, readAt: row.readAt ?? new Date().toISOString() } : row)));
-                    if (item.entityType === "PaymentInitiation" && item.entityId) router.push(`/payment-review?id=${item.entityId}`);
-                    else if (item.title.includes("Associate Agreement") || item.title.includes("accord") || item.title.includes("اتفاقية")) router.push("/(tabs)");
-                  }}
-                  style={styles.notice}
-                >
-                  <Text style={styles.noticeTitle}>{item.title}{item.readAt ? "" : ` · ${translate("Unread")}`}</Text>
-                  <Text style={styles.meta}>{item.body}</Text>
-                </Pressable>
-              ))
+              <ListGroup>
+                {notifications.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      if (token) api.readNotification(token, item.id).catch(() => undefined);
+                      setNotifications((current) => current.map((row) => (row.id === item.id ? { ...row, readAt: row.readAt ?? new Date().toISOString() } : row)));
+                      if (item.entityType === "PaymentInitiation" && item.entityId) router.push(`/payment-review?id=${item.entityId}`);
+                      else if (item.entityType === "Report" && item.entityId) router.push(`/report/${item.entityId}` as never);
+                      else if (item.entityType === "TravelFundRequest") router.push("/travel-requests" as never);
+                      else if (item.entityType === "Announcement" && item.entityId) router.push(`/posts/${item.entityId}` as never);
+                      else if (showDashboard) {
+                        if (item.entityId && (item.originalTitle || item.title) === "Associate Agreement waiting for your signature") {
+                          router.push({ pathname: "/contract-countersign", params: { id: item.entityId } });
+                        }
+                      }
+                      else if ((item.originalTitle || item.title).includes("Associate Agreement") || item.title.includes("accord") || item.title.includes("اتفاقية")) router.push("/(tabs)");
+                    }}
+                    style={({ pressed }) => [styles.notice, rtl && styles.reverse, pressed && ui.rowPressed]}
+                  >
+                    <View style={[styles.dot, !item.readAt && styles.dotOn]} accessibilityLabel={item.readAt ? undefined : translate("Unread")} />
+                    <View style={styles.identityText}>
+                      <Text style={[styles.noticeTitle, !item.readAt && styles.unread, direction]}>{item.title}</Text>
+                      <Text style={[styles.noticeBody, direction]}>{item.body}</Text>
+                      <Text style={[ui.meta, direction]}>{item.createdAt?.slice(0, 10)}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </ListGroup>
             ) : (
-              <Text style={styles.meta}>{translate("No notifications yet.")}</Text>
+              <Empty icon="notifications-off-outline" text="No notifications yet." />
             )}
           </View>
-          <Pressable onPress={() => logout()} style={styles.button}>
-            <Text style={styles.buttonText}>{translate("Log out")}</Text>
-          </Pressable>
+
+          <View style={styles.section}>
+            <ListGroup title="Notification preferences">
+              <CardButton
+                title="Email notifications"
+                subtitle={delivery.emailConfigured ? undefined : "Email will send after GBTF SMTP is configured on the server."}
+                right={toggle("email", "Email notifications")}
+              />
+              <CardButton
+                title="Push notifications"
+                subtitle={delivery.pushRegistered ? "Device registered" : "Push notifications need the installed GBTF Android app. Expo Go cannot receive remote Android push."}
+                right={toggle("push", "Push notifications")}
+              />
+            </ListGroup>
+            <Text style={[ui.meta, direction]}>{translate(prefMessage || "In-app notifications stay on so you can always review GBTF updates.")}</Text>
+          </View>
         </>
       ) : null}
+      <ListGroup>
+        <CardButton icon="language-outline" title="language" right={<LanguageSelector />} />
+        <CardButton icon="shield-checkmark-outline" title="Privacy Policy" onPress={() => router.push("/privacy")} />
+        <CardButton icon="reader-outline" title="Terms of Use" onPress={() => router.push("/terms")} />
+      </ListGroup>
+      {user ? <CardButton danger icon="log-out-outline" title="Log out" onPress={() => logout()} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 6,
-  },
-  name: { fontSize: 20, fontWeight: "700", color: colors.text },
-  meta: { color: colors.muted, fontSize: 15 },
-  notice: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
-  prefRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 },
-  noticeTitle: { color: colors.text, fontWeight: "700" },
-  button: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  buttonText: { color: colors.white, fontWeight: "700" },
-  link: { color: colors.orange, fontWeight: "700" },
+  identity: { flexDirection: "row", alignItems: "center", gap: 14 },
+  identityText: { flex: 1, gap: 2 },
+  reverse: { flexDirection: "row-reverse" },
+  name: { fontSize: 18, fontWeight: "600", color: colors.text },
+  facts: { gap: 8, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border },
+  section: { gap: 8 },
+  notice: { flexDirection: "row", gap: 10, padding: 14 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
+  dotOn: { backgroundColor: colors.primary },
+  noticeTitle: { color: colors.text, fontWeight: "500", fontSize: 15, lineHeight: 20 },
+  unread: { fontWeight: "700" },
+  noticeBody: { color: colors.muted, fontSize: 14, lineHeight: 20 },
 });

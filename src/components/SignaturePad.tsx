@@ -118,10 +118,10 @@ const styles = StyleSheet.create({
     height: 160,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 10,
     backgroundColor: colors.white,
     overflow: "hidden",
   },
   invalid: { borderColor: colors.danger },
-  clear: { marginTop: 8, color: colors.orange, fontWeight: "600" },
+  clear: { marginTop: 8, color: colors.primary, fontWeight: "600" },
 });

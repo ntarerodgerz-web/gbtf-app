@@ -8,7 +8,11 @@ import { fetchJotformFile, jotformConfigured, jotformSyncState, startJotformSync
 import { jotformAnswers } from "../lib/jotformAnswers.js";
 import { publicAnswers, storedSubmissions, tableColumns, type StoredSubmission } from "../lib/jotformStore.js";
 import { prisma } from "../lib/prisma.js";
+import { exportFilename, importedAttachmentNames, namingRules, namingSelect } from "../lib/reportNames.js";
 import { listQuery, toCsv } from "../lib/query.js";
+import { z } from "zod";
+import { autoSyncAvailable, autoSyncStatus, runAutoSync, saveAutoSyncSettings } from "../lib/jotformSync.js";
+import { isPlatformAdmin, reportScope, scopedWhere } from "../lib/reportAccess.js";
 
 export const adminJotformRouter = Router();
 
@@ -50,6 +54,7 @@ adminJotformRouter.get("/forms", async (_req, res, next) => {
     res.json({
       configured: jotformConfigured(),
       sync: jotformSyncState(),
+      autoSync: await autoSyncStatus(),
       lastSyncAt: lastSync?.createdAt ?? null,
       total: counts.reduce((sum, item) => sum + item._count._all, 0),
       forms: [...titles.entries()]
@@ -66,6 +71,29 @@ adminJotformRouter.post("/sync", async (req: AuthedRequest, res, next) => {
     const sync = startJotformSync();
     await writeAudit({ userId: req.auth!.sub, action: "data.jotform.sync", entity: "JotformSubmission" });
     res.status(202).json({ sync });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminJotformRouter.put("/auto-sync", async (req: AuthedRequest, res, next) => {
+  try {
+    if (!isPlatformAdmin(req.auth!)) throw new AppError(403, "FORBIDDEN", "Only the Super Admin can change automatic sync.");
+    const body = z.object({ push: z.boolean().optional(), pull: z.boolean().optional() }).parse(req.body);
+    await saveAutoSyncSettings(body);
+    await writeAudit({ userId: req.auth!.sub, action: "data.jotform.autosync", entity: "SystemSetting", entityId: "jotform.autosync", details: body });
+    res.json({ autoSync: await autoSyncStatus() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminJotformRouter.post("/auto-sync/run", async (req: AuthedRequest, res, next) => {
+  try {
+    if (!autoSyncAvailable()) throw new AppError(400, "VALIDATION_ERROR", "Automatic sync only runs on the live server with Jotform sync enabled.");
+    await writeAudit({ userId: req.auth!.sub, action: "data.jotform.autosync.run", entity: "JotformSubmission" });
+    await Promise.race([runAutoSync(true), new Promise((resolve) => setTimeout(resolve, 20000))]);
+    res.json({ autoSync: await autoSyncStatus() });
   } catch (error) {
     next(error);
   }
@@ -112,9 +140,8 @@ adminJotformRouter.get("/forms/:formId/export", async (req: AuthedRequest, res, 
       }),
     );
     await writeAudit({ userId: req.auth!.sub, action: "data.jotform.export", entity: "JotformForm", entityId: formId });
-    const name = (form?.title ?? formId).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${name || formId}.csv"`);
+    res.setHeader("Content-Disposition", `attachment; filename="${exportFilename(form?.title || formId, new Date(), await namingRules())}"`);
     res.send(`\uFEFF${csv}`);
   } catch (error) {
     next(error);
@@ -127,13 +154,15 @@ adminJotformRouter.get("/files/:id/:key/:index", async (req: AuthedRequest, res,
     const item = hasFullAccess(req)
       ? (await prisma.jotformSubmission.findUnique({ where: { id }, select: { rawJson: true } })) ??
         (await prisma.report.findUnique({ where: { jotformSubmissionId: id }, select: { rawJson: true } }))
-      : await prisma.report.findFirst({ where: { jotformSubmissionId: id, deletedAt: null }, select: { rawJson: true } });
+      : await prisma.report.findFirst({ where: scopedWhere(await reportScope(req.auth!), { jotformSubmissionId: id }), select: { rawJson: true } });
     const file = item ? jotformAnswers(item.rawJson).find((answer) => answer.key === String(req.params.key))?.files[Number(req.params.index)] : undefined;
     if (!file) throw new AppError(404, "NOT_FOUND", "File not found.");
     const upstream = await fetchJotformFile(file.url);
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const report = await prisma.report.findUnique({ where: { jotformSubmissionId: id }, select: namingSelect });
+    const downloadName = (report && importedAttachmentNames(report, await namingRules()).get(`${req.params.key}-${Number(req.params.index)}`)) || file.name;
     res.setHeader("Content-Type", imageTypes[extension] ?? "application/octet-stream");
-    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`);
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
     res.setHeader("Cache-Control", "private, max-age=3600");
     const stream = Readable.fromWeb(upstream.body as ReadableStream);
     stream.on("error", () => res.destroy());

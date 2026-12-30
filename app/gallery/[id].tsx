@@ -4,7 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { API_URL, api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
-import { useLocaleStore } from "../../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
 import { colors } from "../../src/theme";
 
 export default function GalleryPhotoScreen() {
@@ -22,6 +22,8 @@ export default function GalleryPhotoScreen() {
       .catch(() => undefined);
   }, [id, language, token]);
 
+  useTranslationsReady(refreshData);
+
   useEffect(() => {
     refreshData();
   }, [refreshData]);
@@ -35,7 +37,7 @@ export default function GalleryPhotoScreen() {
   }
 
   return (
-    <Screen onRefresh={refreshData}
+    <Screen verbatim onRefresh={refreshData}
       title={photo.caption || photo.title}
       subtitle={[photo.isDemo ? translate("Demonstration photograph") : null, photo.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ")}
     >
@@ -58,10 +60,10 @@ export default function GalleryPhotoScreen() {
 }
 
 const styles = StyleSheet.create({
-  preview: { width: "100%", height: 240, borderRadius: 16, backgroundColor: colors.border },
+  preview: { width: "100%", height: 240, borderRadius: 10, backgroundColor: colors.border },
   fullScreen: { flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center", padding: 16 },
   full: { width: "100%", height: "86%" },
-  fullClose: { color: colors.white, fontWeight: "700", marginTop: 16 },
-  caption: { color: colors.text, fontWeight: "700" },
-  link: { color: colors.orange, fontWeight: "700" },
+  fullClose: { color: colors.white, fontWeight: "600", marginTop: 16 },
+  caption: { color: colors.text, fontWeight: "600" },
+  link: { color: colors.primary, fontWeight: "600" },
 });

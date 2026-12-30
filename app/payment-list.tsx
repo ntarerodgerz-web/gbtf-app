@@ -52,9 +52,9 @@ export default function PaymentListScreen() {
 }
 
 const styles = StyleSheet.create({
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
-  card: { backgroundColor: colors.white, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 6 },
-  title: { color: colors.text, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
+  card: { backgroundColor: colors.white, borderRadius: 10, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 6 },
+  title: { color: colors.text, fontWeight: "600", fontSize: 16 },
   meta: { color: colors.muted },
 });

@@ -6,6 +6,7 @@ import { AppError } from "../lib/errors.js";
 import { emailConfigured } from "../lib/mail.js";
 import { normalizeLanguage } from "../lib/languages.js";
 import { localizeStoredNotification } from "../lib/notifyCopy.js";
+import { translateShared, withTranslationBudget } from "../lib/translate.js";
 
 export const notificationsRouter = Router();
 
@@ -20,12 +21,19 @@ notificationsRouter.get("/", async (req: AuthedRequest, res, next) => {
       orderBy: { createdAt: "desc" },
       take: 50,
     });
-    res.json({
-      notifications: notifications.map((item) => {
-        const localized =
-          language !== "en" && item.displayTitle && item.displayBody && item.language === language
+    const result = await withTranslationBudget(() =>
+      Promise.all(notifications.map(async (item) => {
+        let localized =
+          language !== "en" && item.displayTitle && item.displayBody && item.language === language && item.displayBody !== item.body
             ? { title: item.displayTitle, body: item.displayBody }
             : localizeStoredNotification(language, item.title, item.body);
+        if (language !== "en" && (localized.title === item.title || localized.body === item.body)) {
+          const [title, body] = await Promise.all([
+            localized.title === item.title ? translateShared("Notification", item.title, "en", language) : { text: localized.title },
+            localized.body === item.body ? translateShared("Notification", item.body, "en", language) : { text: localized.body },
+          ]);
+          localized = { title: title.text, body: body.text };
+        }
         return {
           id: item.id,
           category: item.category,
@@ -40,8 +48,9 @@ notificationsRouter.get("/", async (req: AuthedRequest, res, next) => {
           entityType: item.entityType,
           entityId: item.entityId,
         };
-      }),
-    });
+      })),
+    );
+    res.json({ notifications: result.value, translationPending: result.pending > 0 });
   } catch (error) {
     next(error);
   }

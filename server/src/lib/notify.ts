@@ -1,8 +1,10 @@
-import { prisma } from "./prisma.js";
+import { isDemoId, prisma } from "./prisma.js";
 import { emailConfigured, sendNotificationEmail } from "./mail.js";
 import { sendExpoPush } from "./push.js";
-import { notificationCopy } from "./notifyCopy.js";
+import { hasNotificationCopy, notificationCopy } from "./notifyCopy.js";
+import { translateShared } from "./translate.js";
 import { normalizeLanguage } from "./languages.js";
+import { reportSettings } from "./reportSettings.js";
 
 type NotifyInput = {
   userId: string;
@@ -37,7 +39,15 @@ export async function notifyUser(input: NotifyInput) {
 
   const language = normalizeLanguage(user.preferredLanguage || "en");
   const original = notificationCopy("en", input.copyKey, input.vars);
-  const localized = notificationCopy(language, input.copyKey, input.vars);
+  let localized = notificationCopy(language, input.copyKey, input.vars);
+  if (language !== "en" && !hasNotificationCopy(language, input.copyKey)) {
+    const [title, body] = await Promise.all([
+      translateShared("Notification", original.title, "en", language, true),
+      translateShared("Notification", original.body, "en", language, true),
+    ]);
+    localized = { title: title.text, body: body.text };
+  }
+  const demo = isDemoId(user.id);
   const notification = await prisma.notification.create({
     data: {
       userId: user.id,
@@ -55,7 +65,7 @@ export async function notifyUser(input: NotifyInput) {
   });
   await logDelivery(notification.id, user.id, "IN_APP", "SENT");
 
-  const emailAllowed = (await preferenceEnabled(user.id, "email")) && (await preferenceEnabled(user.id, input.category));
+  const emailAllowed = !demo && (await preferenceEnabled(user.id, "email")) && (await preferenceEnabled(user.id, input.category));
   let emailStatus = "SKIPPED";
   if (!emailAllowed) {
     emailStatus = "SKIPPED";
@@ -65,7 +75,10 @@ export async function notifyUser(input: NotifyInput) {
     await logDelivery(notification.id, user.id, "EMAIL", "SKIPPED", "SMTP is not configured.");
   } else {
     const name = user.profile ? `${user.profile.firstName} ${user.profile.lastName}`.trim() : null;
+    const senders = input.category === "reports" ? (await reportSettings().catch(() => null))?.senders : undefined;
     const result = await sendNotificationEmail({
+      sender: senders?.list.find((item) => item.id === senders.notificationSender),
+      subjectPrefix: senders?.subjectPrefix,
       to: user.email,
       name,
       title: localized.title,
@@ -78,7 +91,7 @@ export async function notifyUser(input: NotifyInput) {
     await logDelivery(notification.id, user.id, "EMAIL", result.status, result.detail);
   }
 
-  const pushAllowed = (await preferenceEnabled(user.id, "push")) && (await preferenceEnabled(user.id, input.category));
+  const pushAllowed = !demo && (await preferenceEnabled(user.id, "push")) && (await preferenceEnabled(user.id, input.category));
   const tokens = [...new Set(user.devices.map((device) => device.pushToken).filter((token): token is string => Boolean(token)))];
   let pushStatus = "SKIPPED";
   if (!pushAllowed) {

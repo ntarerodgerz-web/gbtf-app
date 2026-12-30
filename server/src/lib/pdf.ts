@@ -5,6 +5,9 @@ import PDFDocument from "pdfkit";
 import { prisma } from "./prisma.js";
 import { storedFilePath } from "./files.js";
 import { jotformAnswers } from "./jotformAnswers.js";
+import { defaultReportSettings, reportSettings, type ReportSettings } from "./reportSettings.js";
+import { safe } from "./reportExport.js";
+import { reportPdfName } from "./reportNames.js";
 
 type StrokePoint = { x: number; y: number };
 
@@ -28,20 +31,24 @@ function collect(doc: PDFKit.PDFDocument) {
   });
 }
 
-async function addHeader(doc: PDFKit.PDFDocument, title: string) {
-  try {
-    doc.image(logoPath, 50, 36, { fit: [72, 72] });
-  } catch {
-    // Keep the document usable if the logo file is missing.
+async function addHeader(doc: PDFKit.PDFDocument, title: string, look: ReportSettings["headings"] = defaultReportSettings.headings) {
+  if (look.showLogo) {
+    try {
+      doc.image(logoPath, 50, 36, { fit: [72, 72] });
+    } catch {
+      // Keep the document usable if the logo file is missing.
+    }
   }
-  doc.font("Helvetica-Bold").fontSize(16).fillColor("#1F1630").text("Global Baptist Training Foundation", 136, 46, {
-    width: 400,
-  });
-  doc.font("Helvetica").fontSize(11).fillColor("#6B6280").text("Taking Biblical Education to Nationals", 136, 68);
-  doc.moveDown();
-  doc.font("Helvetica-Bold").fontSize(18).fillColor("#9111FF").text(title, 50, 120);
-  doc.moveTo(50, 146).lineTo(545, 146).strokeColor("#E6DDF2").stroke();
-  doc.y = 160;
+  const left = look.showLogo ? 136 : 50;
+  const width = 536 - left;
+  doc.font("Helvetica-Bold").fontSize(16).fillColor("#1F1630").text(safe(look.organization), left, 46, { width });
+  const below = Math.max(68, doc.y + 3);
+  if (look.tagline) doc.font("Helvetica").fontSize(11).fillColor("#6B6280").text(safe(look.tagline), left, below, { width });
+  const top = Math.max(120, doc.y + 12);
+  doc.font("Helvetica-Bold").fontSize(18).fillColor(look.accent).text(look === defaultReportSettings.headings ? title : safe(title), 50, top, { width: 495 });
+  const rule = Math.max(top + 26, doc.y + 5);
+  doc.moveTo(50, rule).lineTo(545, rule).strokeColor("#E6DDF2").stroke();
+  doc.y = rule + 14;
 }
 
 function addTable(doc: PDFKit.PDFDocument, rows: [string, string][]) {
@@ -163,22 +170,18 @@ export async function buildReportPdf(reportId: string) {
       regionalReport: true,
       continentalReport: true,
       attachments: true,
-      user: { select: { email: true } },
+      country: { select: { name: true, region: { select: { name: true } } } },
+      region: { select: { name: true } },
+      user: { select: { email: true, profile: { select: { firstName: true, lastName: true } } } },
     },
   });
   if (!report) return null;
 
-  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const { naming, headings } = await reportSettings();
+  const filename = reportPdfName(report, naming);
+  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: filename.replace(/\.pdf$/, ""), Author: headings.organization } });
   const done = collect(doc);
-  const titles: Record<string, string> = {
-    CHURCH_PLANTER_MONTHLY: "Church Planter Monthly Report",
-    TRAINER_QUARTERLY: "Trainer Quarterly Report",
-    NATIONAL_COORDINATOR: "National Coordinator Report",
-    REGIONAL_DIRECTOR: "Regional Director Report",
-    CONTINENTAL_DIRECTOR: "Continent Director Report",
-    OTHER: "GBTF Report",
-  };
-  await addHeader(doc, titles[report.reportType] ?? "GBTF Report");
+  await addHeader(doc, headings.reportTitles[report.reportType] ?? "GBTF Report", headings);
 
   const rows: [string, string][] = [
     ["Reference", report.id],
@@ -265,7 +268,7 @@ export async function buildReportPdf(reportId: string) {
     })),
   );
   doc.end();
-  return { buffer: await done, filename: `gbtf-report-${report.id}.pdf` };
+  return { buffer: await done, filename };
 }
 
 export async function buildContractPdf(contractId: string) {

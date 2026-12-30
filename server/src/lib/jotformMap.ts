@@ -1,6 +1,7 @@
 import { Prisma, ReportType } from "@prisma/client";
 import { answerText, jotformAnswers, jotformDate, jotformLanguage, rawParts } from "./jotformAnswers.js";
 import { prisma } from "./prisma.js";
+import { importedPlace, notifyReviewers } from "./reportAccess.js";
 
 const REPORTS = "250868164977070";
 const TRAINERS = "242433212574046";
@@ -94,7 +95,7 @@ async function rememberMapping(externalId: string, gbtfEntity: string, gbtfId: s
   });
 }
 
-type Submission = { id: string; formId: string; submittedAt: Date | null; rawJson: Prisma.JsonValue };
+type Submission = { id: string; formId: string; submittedAt: Date | null; modifiedAt?: Date | null; rawJson: Prisma.JsonValue };
 
 async function mapSubmission(submission: Submission) {
   const raw = submission.rawJson;
@@ -104,22 +105,43 @@ async function mapSubmission(submission: Submission) {
 
   if (formId === REPORTS) {
     const language = jotformLanguage(raw);
-    const report =
-      (await prisma.report.findUnique({ where, select: { id: true } })) ??
-      (await prisma.report.create({
-        data: {
-          ...reportTypeFrom(raw),
-          ...link,
-          status: "SUBMITTED",
-          syncStatus: "SYNCED_WITH_JOTFORM",
-          submittedAt: submission.submittedAt ?? new Date(),
-          jotformSubmittedAt: submission.submittedAt,
-          importedAt: new Date(),
-          ...(language ? { originalLanguage: language } : {}),
-        },
-        select: { id: true },
-      }));
+    const type = reportTypeFrom(raw);
+    const existing = await prisma.report.findUnique({ where, select: { id: true, userId: true } });
+    if (existing) {
+      // Edits made in Jotform refresh imported reports. Reports written in the app keep their own answers.
+      if (!existing.userId) {
+        await prisma.report.update({
+          where: { id: existing.id },
+          data: {
+            ...type,
+            ...(await importedPlace(raw, type.reportType)),
+            rawJson: link.rawJson,
+            jotformModifiedAt: submission.modifiedAt,
+            translationStatus: language && language !== "en" ? "PENDING" : "ORIGINAL",
+            translatedJson: Prisma.DbNull,
+          },
+        });
+      }
+      await rememberMapping(id, "Report", existing.id);
+      return true;
+    }
+    const report = await prisma.report.create({
+      data: {
+        ...type,
+        ...link,
+        ...(await importedPlace(raw, type.reportType)),
+        status: "SUBMITTED",
+        syncStatus: "SYNCED_WITH_JOTFORM",
+        submittedAt: submission.submittedAt ?? new Date(),
+        jotformSubmittedAt: submission.submittedAt,
+        importedAt: new Date(),
+        translationStatus: language && language !== "en" ? "PENDING" : "ORIGINAL",
+        ...(language ? { originalLanguage: language } : {}),
+      },
+    });
     await rememberMapping(id, "Report", report.id);
+    // Older submissions from a bulk import arrive quietly.
+    if (Date.now() - +report.submittedAt < 24 * 3600_000) void notifyReviewers(report).catch(() => undefined);
     return true;
   }
   if (formId === TRAINERS) {
@@ -215,7 +237,15 @@ async function mapSubmission(submission: Submission) {
   return false;
 }
 
-export async function mapPendingJotformSubmissions() {
+let mapping: Promise<unknown> = Promise.resolve();
+
+export function mapPendingJotformSubmissions() {
+  const run = mapping.then(mapPendingNow);
+  mapping = run.catch(() => undefined);
+  return run;
+}
+
+async function mapPendingNow() {
   let mapped = 0;
   let pendingCount = 0;
   for (;;) {

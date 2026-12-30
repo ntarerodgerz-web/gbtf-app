@@ -1,5 +1,9 @@
 import bcrypt from "bcryptjs";
-import { prisma } from "../lib/prisma.js";
+import { inWorld, isDemoEmail, isDemoId, prisma } from "../lib/prisma.js";
+import { demoEnabled, demoUserId } from "../lib/demo.js";
+
+const DEMO_REFRESH = "demo.";
+const sessionWorld = (token: string) => token.startsWith(DEMO_REFRESH);
 import { AppError } from "../lib/errors.js";
 import { createRefreshToken, hashToken, signAccessToken } from "../lib/tokens.js";
 import { config } from "../config.js";
@@ -33,6 +37,7 @@ export async function register(
   meta: { userAgent?: string; ipAddress?: string },
 ) {
   const email = input.email.toLowerCase();
+  if (isDemoEmail(email)) throw new AppError(400, "VALIDATION_ERROR", "Use your own email address to register.");
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new AppError(409, "CONFLICT", "An account with that email already exists.");
   const role = await prisma.role.findUnique({ where: { code: "general_user" } });
@@ -61,15 +66,26 @@ export async function login(email: string, password: string, meta: { userAgent?:
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
-  const context = await loadAuthContext(user.id);
-  const refreshToken = createRefreshToken();
+  return startSession(user.id, meta);
+}
+
+export async function demoLogin(role: string, meta: { userAgent?: string; ipAddress?: string }) {
+  const userId = await demoUserId(role);
+  return inWorld(true, () => startSession(userId, meta));
+}
+
+async function startSession(userId: string, meta: { userAgent?: string; ipAddress?: string }) {
+  const context = await loadAuthContext(userId);
+  const user = context.user;
+  const demo = isDemoId(user.id);
+  const refreshToken = `${demo ? DEMO_REFRESH : ""}${createRefreshToken()}`;
   await prisma.userSession.create({
     data: {
       userId: user.id,
       refreshTokenHash: hashToken(refreshToken),
       userAgent: meta.userAgent,
       ipAddress: meta.ipAddress,
-      expiresAt: new Date(Date.now() + config.refreshTokenTtlSeconds * 1000),
+      expiresAt: new Date(Date.now() + (demo ? 86_400 : config.refreshTokenTtlSeconds) * 1000),
     },
   });
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -87,6 +103,12 @@ export async function login(email: string, password: string, meta: { userAgent?:
 }
 
 export async function refresh(refreshToken: string) {
+  const demo = sessionWorld(refreshToken);
+  if (demo && !(await demoEnabled())) throw new AppError(401, "UNAUTHENTICATED", "Your session has expired. Sign in again.");
+  return inWorld(demo, () => refreshSession(refreshToken));
+}
+
+async function refreshSession(refreshToken: string) {
   const session = await prisma.userSession.findFirst({
     where: {
       refreshTokenHash: hashToken(refreshToken),
@@ -110,10 +132,12 @@ export async function refresh(refreshToken: string) {
 }
 
 export async function logout(refreshToken: string) {
-  await prisma.userSession.updateMany({
-    where: { refreshTokenHash: hashToken(refreshToken), revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
+  await inWorld(sessionWorld(refreshToken), () =>
+    prisma.userSession.updateMany({
+      where: { refreshTokenHash: hashToken(refreshToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  );
 }
 
 export async function getMe(userId: string) {
@@ -121,8 +145,12 @@ export async function getMe(userId: string) {
 }
 
 function serializeUser(context: Awaited<ReturnType<typeof loadAuthContext>>) {
+  const isDemo = isDemoId(context.user.id);
+  const admin = context.roles.includes("super_administrator") || context.permissions.includes("platform.manage");
   return {
     id: context.user.id,
+    isDemo,
+    roleNames: context.user.roles.map((item) => item.role.name),
     email: context.user.email,
     status: context.user.status,
     preferredLanguage: context.user.preferredLanguage,
@@ -139,7 +167,9 @@ function serializeUser(context: Awaited<ReturnType<typeof loadAuthContext>>) {
       : null,
     countryIds: context.user.countryAssignments.map((item) => item.countryId),
     regionIds: context.user.regionAssignments.map((item) => item.regionId),
-    adminAccess: {
+    adminAccess: isDemo ? { allowed: false, modify: false, data: false, full: false, manage: false } : {
+      full: admin || context.permissions.includes("admin.data"),
+      manage: admin,
       allowed:
         context.roles.includes("super_administrator") ||
         context.permissions.some((item) =>

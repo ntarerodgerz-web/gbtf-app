@@ -7,8 +7,11 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { discoverJotform, jotformConfigured, rememberKnownForms } from "../lib/jotform.js";
 import { config } from "../config.js";
-import { notifyUser } from "../lib/notify.js";
-import { reviewCopyKey } from "../lib/notifyCopy.js";
+import { isDemoEmail } from "../lib/prisma.js";
+import { africanCountries, ensureCountry, ensureRegions, findRegion } from "../lib/geography.js";
+import { reportSettingsRouter } from "./adminReportSettings.js";
+import { demoStatus, prepareDemo, setDemoEnabled } from "../lib/demo.js";
+import { hasFullDataAccess, isPlatformAdmin, reportScope, reviewDecisions, reviewReport, reviewTravel, scopedWhere, travelDecisions } from "../lib/reportAccess.js";
 
 const contractWrite = z.object({
   kind: z
@@ -34,6 +37,54 @@ const contractUpdate = contractWrite.partial().extend({
 export const adminRouter = Router();
 
 adminRouter.use(requireAuth, requireAdmin);
+
+// Each legacy admin route is limited to the people responsible for it. Sub-routers apply their own checks.
+adminRouter.use((req: AuthedRequest, _res, next) => {
+  const auth = req.auth!;
+  const path = req.path.toLowerCase();
+  const read = req.method === "GET";
+  const has = (code: string) => auth.permissions.includes(code);
+  let allowed = isPlatformAdmin(auth);
+  if (/^\/(cms|data|i18n)(\/|$)/.test(path)) allowed = true;
+  else if (/^\/(contracts|faith)(\/|$)/.test(path)) allowed ||= has("admin.modify") || (read && has("posts.approve"));
+  else if (/^\/reports(\/|$)/.test(path)) allowed ||= hasFullDataAccess(auth) || has("reports.review") || (read && has("reports.view_scope"));
+  else if (/^\/travel-requests(\/|$)/.test(path)) allowed ||= has("travel.review") || (read && hasFullDataAccess(auth));
+  else if (/^\/(users|roles|countries)(\/|$)/.test(path)) allowed ||= has("users.manage") || (read && hasFullDataAccess(auth));
+  else if (/^\/migration/.test(path)) allowed ||= read && hasFullDataAccess(auth);
+  else if (!path.startsWith("/demo") && !path.startsWith("/report-settings")) allowed ||= hasFullDataAccess(auth);
+  next(allowed ? undefined : new AppError(403, "FORBIDDEN", "You do not have permission to do that."));
+});
+
+adminRouter.use("/report-settings", reportSettingsRouter);
+
+adminRouter.get("/demo", async (_req, res, next) => {
+  try {
+    res.json(await demoStatus());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.put("/demo", async (req: AuthedRequest, res, next) => {
+  try {
+    const body = z.object({ enabled: z.boolean() }).parse(req.body);
+    await setDemoEnabled(body.enabled);
+    await prisma.auditLog.create({ data: { userId: req.auth!.sub, action: "admin.demo.update", entity: "SystemSetting", entityId: "app.demo", details: body } });
+    res.json(await demoStatus());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/demo/reset", async (req: AuthedRequest, res, next) => {
+  try {
+    await prepareDemo(true);
+    await prisma.auditLog.create({ data: { userId: req.auth!.sub, action: "admin.demo.reset", entity: "SystemSetting", entityId: "app.demo" } });
+    res.json(await demoStatus());
+  } catch (error) {
+    next(error);
+  }
+});
 
 adminRouter.get("/summary", async (_req, res, next) => {
   try {
@@ -109,10 +160,10 @@ adminRouter.get("/signed-contracts", async (_req, res, next) => {
   }
 });
 
-adminRouter.get("/reports", async (_req, res, next) => {
+adminRouter.get("/reports", async (req: AuthedRequest, res, next) => {
   try {
     const reports = await prisma.report.findMany({
-      where: { deletedAt: null },
+      where: scopedWhere(await reportScope(req.auth!), {}),
       orderBy: { submittedAt: "desc" },
       include: {
         user: { select: { email: true } },
@@ -335,12 +386,14 @@ adminRouter.get("/roles", async (_req, res, next) => {
 
 adminRouter.get("/countries", async (_req, res, next) => {
   try {
+    await ensureRegions();
     const [countries, regions] = await Promise.all([
       prisma.country.findMany({ orderBy: { name: "asc" } }),
       prisma.region.findMany({ orderBy: { name: "asc" } }),
     ]);
     res.json({
       countries: countries.map((item) => ({ id: item.id, name: item.name })),
+      countryNames: [...new Set([...africanCountries, ...countries.map((item) => item.name)])].sort(),
       regions: regions.map((item) => ({ id: item.id, name: item.name })),
     });
   } catch (error) {
@@ -360,19 +413,18 @@ const userWrite = z.object({
 });
 
 async function resolveCountryId(name?: string) {
-  if (!name) return null;
-  const country = await prisma.country.upsert({
-    where: { name },
-    update: {},
-    create: { name },
-  });
-  return country.id;
+  return name ? ((await ensureCountry(name))?.id ?? null) : null;
 }
 
-async function resolveRegionId(name?: string) {
-  if (!name) return null;
-  const region = await prisma.region.findUnique({ where: { name } });
-  return region?.id ?? null;
+async function resolveRegionId(name?: string, countryName?: string) {
+  if (name) return (await findRegion(name))?.id ?? null;
+  return countryName ? ((await ensureCountry(countryName))?.regionId ?? null) : null;
+}
+
+function guardAdminRole(req: AuthedRequest, codes: string[]) {
+  if (codes.includes("super_administrator") && !isPlatformAdmin(req.auth!)) {
+    throw new AppError(403, "FORBIDDEN", "Only a Super Admin can manage Super Admin accounts.");
+  }
 }
 
 async function setUserRoles(userId: string, roleCodes: string[]) {
@@ -389,10 +441,12 @@ adminRouter.post("/users", async (req: AuthedRequest, res, next) => {
   try {
     const body = userWrite.parse(req.body);
     const email = body.email.toLowerCase();
+    guardAdminRole(req, body.roles);
+    if (isDemoEmail(email)) throw new AppError(400, "VALIDATION_ERROR", "This email domain is reserved for demo accounts.");
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) throw new AppError(409, "CONFLICT", "An account with that email already exists.");
     const countryId = await resolveCountryId(body.countryName);
-    const regionId = await resolveRegionId(body.regionName);
+    const regionId = await resolveRegionId(body.regionName, body.countryName);
     const user = await prisma.user.create({
       data: {
         email,
@@ -450,6 +504,7 @@ adminRouter.put("/users/:id", async (req: AuthedRequest, res, next) => {
     const userId = String(req.params.id);
     const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, include: { roles: { include: { role: true } } } });
     if (!user) throw new AppError(404, "NOT_FOUND", "User not found.");
+    guardAdminRole(req, [...user.roles.map((item) => item.role.code), ...(body.roles ?? [])]);
     if (body.roles && user.roles.some((item) => item.role.code === "super_administrator") && !body.roles.includes("super_administrator")) {
       const remaining = await prisma.userRole.count({
         where: { role: { code: "super_administrator" }, user: { deletedAt: null, status: "ACTIVE", id: { not: user.id } } },
@@ -457,7 +512,7 @@ adminRouter.put("/users/:id", async (req: AuthedRequest, res, next) => {
       if (!remaining) throw new AppError(400, "VALIDATION_ERROR", "Keep at least one active super administrator.");
     }
     const countryId = body.countryName !== undefined ? await resolveCountryId(body.countryName) : undefined;
-    const regionId = body.regionName !== undefined ? await resolveRegionId(body.regionName) : undefined;
+    const regionId = body.regionName !== undefined ? await resolveRegionId(body.regionName, body.countryName) : undefined;
     await prisma.user.update({
       where: { id: user.id },
       data: {
@@ -484,13 +539,13 @@ adminRouter.put("/users/:id", async (req: AuthedRequest, res, next) => {
       },
     });
     if (body.roles) await setUserRoles(user.id, body.roles);
-    if (countryId) {
+    if (countryId !== undefined) {
       await prisma.userCountryAssignment.deleteMany({ where: { userId: user.id } });
-      await prisma.userCountryAssignment.create({ data: { userId: user.id, countryId } });
+      if (countryId) await prisma.userCountryAssignment.create({ data: { userId: user.id, countryId } });
     }
-    if (regionId) {
+    if (regionId !== undefined) {
       await prisma.userRegionAssignment.deleteMany({ where: { userId: user.id } });
-      await prisma.userRegionAssignment.create({ data: { userId: user.id, regionId } });
+      if (regionId) await prisma.userRegionAssignment.create({ data: { userId: user.id, regionId } });
     }
     await prisma.auditLog.create({
       data: { userId: req.auth!.sub, action: "admin.user.update", entityId: user.id },
@@ -501,10 +556,10 @@ adminRouter.put("/users/:id", async (req: AuthedRequest, res, next) => {
   }
 });
 
-adminRouter.get("/reports/:id", async (req, res, next) => {
+adminRouter.get("/reports/:id", async (req: AuthedRequest, res, next) => {
   try {
     const report = await prisma.report.findFirst({
-      where: { id: String(req.params.id), deletedAt: null },
+      where: scopedWhere(await reportScope(req.auth!), { id: String(req.params.id) }),
       include: {
         user: { select: { email: true } },
         churchPlanterReport: true,
@@ -531,48 +586,8 @@ adminRouter.get("/reports/:id", async (req, res, next) => {
 
 adminRouter.put("/reports/:id", async (req: AuthedRequest, res, next) => {
   try {
-    const body = z
-      .object({
-        status: z.enum(["UNDER_REVIEW", "APPROVED", "REJECTED", "RETURNED"]),
-        notes: z.string().trim().optional(),
-      })
-      .parse(req.body);
-    const report = await prisma.report.findFirst({ where: { id: String(req.params.id), deletedAt: null } });
-    if (!report) throw new AppError(404, "NOT_FOUND", "Report not found.");
-    const updated = await prisma.report.update({
-      where: { id: report.id },
-      data: { status: body.status },
-    });
-    await prisma.reportApproval.create({
-      data: {
-        reportId: report.id,
-        actorId: req.auth!.sub,
-        decision: body.status,
-        notes: body.notes,
-      },
-    });
-    await prisma.reportStatusHistory.create({
-      data: {
-        reportId: report.id,
-        fromStatus: report.status,
-        toStatus: body.status,
-        actorId: req.auth!.sub,
-        notes: body.notes,
-      },
-    });
-    if (report.userId) {
-      await notifyUser({
-        userId: report.userId,
-        category: "reports",
-        copyKey: reviewCopyKey("report", body.status),
-        entityType: "Report",
-        entityId: report.id,
-      });
-    }
-    await prisma.auditLog.create({
-      data: { userId: req.auth!.sub, action: "admin.report.review", entityId: report.id },
-    });
-    res.json({ id: updated.id, status: updated.status });
+    const body = z.object({ status: z.enum(reviewDecisions), notes: z.string().trim().max(2000).optional() }).parse(req.body);
+    res.json(await reviewReport(req.auth!, String(req.params.id), body.status, body.notes));
   } catch (error) {
     next(error);
   }
@@ -592,39 +607,8 @@ adminRouter.get("/events", async (_req, res, next) => {
 
 adminRouter.put("/travel-requests/:id", async (req: AuthedRequest, res, next) => {
   try {
-    const body = z
-      .object({
-        status: z.enum(["UNDER_REVIEW", "APPROVED", "REJECTED"]),
-        notes: z.string().trim().optional(),
-      })
-      .parse(req.body);
-    const request = await prisma.travelFundRequest.findUnique({ where: { id: String(req.params.id) } });
-    if (!request) throw new AppError(404, "NOT_FOUND", "Travel request not found.");
-    const updated = await prisma.travelFundRequest.update({
-      where: { id: request.id },
-      data: { status: body.status },
-    });
-    await prisma.travelApproval.create({
-      data: {
-        requestId: request.id,
-        actorId: req.auth!.sub,
-        decision: body.status,
-        notes: body.notes,
-      },
-    });
-    if (request.userId) {
-      await notifyUser({
-        userId: request.userId,
-        category: "travel",
-        copyKey: reviewCopyKey("travel", body.status),
-        entityType: "TravelFundRequest",
-        entityId: request.id,
-      });
-    }
-    await prisma.auditLog.create({
-      data: { userId: req.auth!.sub, action: "admin.travel.review", entityId: request.id },
-    });
-    res.json({ id: updated.id, status: updated.status });
+    const body = z.object({ status: z.enum(travelDecisions), notes: z.string().trim().max(2000).optional() }).parse(req.body);
+    res.json(await reviewTravel(req.auth!, String(req.params.id), body.status, body.notes));
   } catch (error) {
     next(error);
   }

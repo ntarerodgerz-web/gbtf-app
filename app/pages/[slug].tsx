@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Text } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
-import { CardButton } from "../../src/components/CardButton";
+import { CardButton, ListGroup } from "../../src/components/CardButton";
 import { contractPages, nativeFormRoutes, preservedPages } from "../../src/content/catalog";
 import { api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
 import { useLocaleStore } from "../../src/store/locale";
-import { colors, spacing } from "../../src/theme";
+import { ui } from "../../src/components/ReviewUi";
 
 export default function PreservedPageScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -52,29 +52,27 @@ export default function PreservedPageScreen() {
     <Screen onRefresh={refreshData} title={page.title} subtitle={page.summary}>
       {page.externalUrl ? (
         <CardButton
+          icon="globe-outline"
           title="Open website"
           subtitle={page.externalUrl}
           onPress={() => Linking.openURL(page.externalUrl!)}
         />
       ) : null}
-      {slug === "contracts"
-        ? contracts.map((contract) => (
-            <Pressable
+      {slug === "contracts" ? (
+        <ListGroup>
+          {contracts.map((contract) => (
+            <CardButton
               key={contract.kind}
-              onPress={() =>
-                router.push({
-                  pathname: "/contract-form",
-                  params: { kind: contract.kind },
-                })
-              }
-              style={styles.contractButton}
-            >
-              <Text style={styles.contractButtonText}>{translate(contract.title)}</Text>
-            </Pressable>
-          ))
-        : null}
+              icon="document-text-outline"
+              title={contract.title}
+              onPress={() => router.push({ pathname: "/contract-form", params: { kind: contract.kind } })}
+            />
+          ))}
+        </ListGroup>
+      ) : null}
       {nativeHref ? (
         <CardButton
+          icon="create-outline"
           title="Open native form"
           subtitle="Saves this GBTF record in the platform database."
           onPress={() => router.push(nativeHref as never)}
@@ -82,6 +80,7 @@ export default function PreservedPageScreen() {
       ) : null}
       {slug === "associates-contract" ? (
         <CardButton
+          icon="create-outline"
           title="Open native form"
           subtitle="Saves this signed Associate Contract in the platform database."
           onPress={() => router.push({ pathname: "/contract-form", params: { kind: "ASSOCIATE_CONTRACT" } })}
@@ -90,36 +89,16 @@ export default function PreservedPageScreen() {
       {slug === "contracts" ? null : (
         <>
           <CardButton
+            icon="open-outline"
             title="Open current form or page"
             subtitle="Uses the existing GBTF Jotform page until the native version is finished."
             onPress={() => router.push({ pathname: "/portal", params: { url: page.jotformUrl } })}
           />
-          <View style={styles.note}>
-            <Text style={styles.noteText}>
-              {translate("This keeps every current GBTF function available while the independent platform is built.")}
-            </Text>
-          </View>
+          <Text style={ui.meta}>
+            {translate("This keeps every current GBTF function available while the independent platform is built.")}
+          </Text>
         </>
       )}
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  note: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  noteText: { color: colors.muted, lineHeight: 20 },
-  contractButton: {
-    backgroundColor: "#1D8FE1",
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    alignItems: "center",
-  },
-  contractButtonText: { color: colors.white, fontWeight: "700", fontSize: 16, textAlign: "center" },
-});

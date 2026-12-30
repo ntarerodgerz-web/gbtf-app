@@ -7,7 +7,7 @@ import { YoutubePlayer } from "../../src/components/YoutubePlayer";
 import { youtubeIdFromMedia } from "../../src/lib/youtube";
 import { API_URL, api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
-import { useLocaleStore } from "../../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
 import { colors, spacing } from "../../src/theme";
 
 const titles: Record<string, string> = {
@@ -18,6 +18,8 @@ const titles: Record<string, string> = {
   messages: "Public messages",
   videos: "Videos",
   documents: "Documents",
+  articles: "Articles",
+  livestreams: "Livestreams",
 };
 
 export default function HomeSectionScreen() {
@@ -25,15 +27,19 @@ export default function HomeSectionScreen() {
   const router = useRouter();
   const token = useAuthStore((state) => state.accessToken);
   const language = useLocaleStore((state) => state.language);
+  const label = useLocaleStore((state) => state.label);
   const translate = useLocaleStore((state) => state.t);
   const [home, setHome] = useState<Awaited<ReturnType<typeof api.publicHome>> | null>(null);
 
   const load = useCallback(() => api.publicHome(language, token ?? undefined).then(setHome).catch(() => undefined), [language, token]);
 
+  useTranslationsReady(load);
+
   useEffect(() => {
     load();
   }, [load]);
 
+  const section = home?.sections?.find((item) => item.code === code);
   const posts = (home?.posts ?? []).filter((post) => post.homeSection === code || (code === "videos" && post.contentType === "VIDEO"));
   const files = (home?.media ?? []).filter((file) => {
     if (code === "gallery") return file.mimeType.startsWith("image/") && (!file.category || file.category === "Gallery");
@@ -42,7 +48,7 @@ export default function HomeSectionScreen() {
   });
 
   return (
-    <Screen title={titles[code ?? ""] || "GBTF"} onRefresh={load}>
+    <Screen verbatim title={section ? label(section.originalTitle, section.title) : translate(titles[code ?? ""] || "GBTF")} onRefresh={load}>
       {posts.map((post) => (
         <Pressable key={post.id} onPress={() => router.push(`/posts/${post.id}` as never)} style={styles.item}>
           {youtubeIdFromMedia(post.mediaJson) ? <YoutubePlayer videoId={youtubeIdFromMedia(post.mediaJson)!} /> : <FeaturedSlider imageIds={post.featuredImages} />}
@@ -71,9 +77,9 @@ export default function HomeSectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  item: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 6 },
-  title: { color: colors.text, fontWeight: "700" },
+  item: { backgroundColor: colors.white, borderRadius: 10, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 6 },
+  title: { color: colors.text, fontWeight: "600" },
   body: { color: colors.muted, lineHeight: 20 },
   meta: { color: colors.muted, fontSize: 13 },
-  photo: { width: "100%", height: 160, borderRadius: 12, backgroundColor: colors.border },
+  photo: { width: "100%", height: 160, borderRadius: 10, backgroundColor: colors.border },
 });

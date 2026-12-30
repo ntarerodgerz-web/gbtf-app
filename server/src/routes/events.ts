@@ -3,6 +3,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
+import { normalizeLanguage } from "../lib/languages.js";
+import { localize, withTranslationBudget } from "../lib/translate.js";
 
 const bodySchema = z.object({
   coordinatorFirstName: z.string().trim().min(1),
@@ -33,7 +35,7 @@ export const eventsRouter = Router();
 
 eventsRouter.use(requireAuth);
 
-eventsRouter.get("/", async (_req, res, next) => {
+eventsRouter.get("/", async (req, res, next) => {
   try {
     const events = await prisma.event.findMany({
       where: { deletedAt: null },
@@ -50,7 +52,15 @@ eventsRouter.get("/", async (_req, res, next) => {
         createdAt: true,
       },
     });
-    res.json({ events });
+    if (!req.query.lang) {
+      res.json({ events });
+      return;
+    }
+    const lang = normalizeLanguage(String(req.query.lang));
+    const result = await withTranslationBudget(() =>
+      Promise.all(events.map(async (event) => ({ ...event, title: event.title ? (await localize("Event", event.id, "title", event.title, "auto", lang)).text : event.title }))),
+    );
+    res.json({ events: result.value, translationPending: result.pending > 0 });
   } catch (error) {
     next(error);
   }

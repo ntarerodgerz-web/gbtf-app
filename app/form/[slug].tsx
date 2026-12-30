@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { useAuthStore } from "../../src/store/auth";
-import { useLocaleStore } from "../../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
 import { api } from "../../src/lib/api";
 import { colors } from "../../src/theme";
 
@@ -35,6 +35,8 @@ export default function GenericFormScreen() {
       .catch((err) => setError(err instanceof Error ? err.message : "This published form is not available."));
   }, [slug, language, token]);
 
+  useTranslationsReady(refreshData);
+
   useEffect(() => {
     refreshData();
   }, [refreshData]);
@@ -53,7 +55,7 @@ export default function GenericFormScreen() {
   }
 
   return (
-    <Screen onRefresh={refreshData} title={original ? form.originalTitle || form.title : form.title} subtitle={(original ? form.originalDescription : form.description) ?? undefined}>
+    <Screen verbatim onRefresh={refreshData} title={original ? form.originalTitle || form.title : form.title} subtitle={(original ? form.originalDescription : form.description) ?? undefined}>
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
       </Pressable>
@@ -89,14 +91,14 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
     backgroundColor: colors.white,
     color: colors.text,
   },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700" },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600" },
   error: { color: colors.danger },
-  link: { color: colors.orange, fontWeight: "700" },
+  link: { color: colors.primary, fontWeight: "600" },
 });

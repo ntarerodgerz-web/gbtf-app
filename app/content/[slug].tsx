@@ -22,7 +22,7 @@ export default function ContentPageScreen() {
   }
 
   return (
-    <Screen title={original ? page.originalTitle || page.title : page.title} subtitle={(original ? page.originalSummary : page.summary) ?? undefined}>
+    <Screen verbatim title={original ? page.originalTitle || page.title : page.title} subtitle={(original ? page.originalSummary : page.summary) ?? undefined}>
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
       </Pressable>
@@ -45,9 +45,9 @@ export default function ContentPageScreen() {
 }
 
 const styles = StyleSheet.create({
-  block: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 8 },
-  heading: { fontSize: 22, fontWeight: "700", color: colors.text },
+  block: { backgroundColor: colors.white, borderRadius: 10, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 8 },
+  heading: { fontSize: 22, fontWeight: "600", color: colors.text },
   body: { color: colors.text, lineHeight: 22 },
-  link: { color: colors.orange, fontWeight: "700" },
+  link: { color: colors.primary, fontWeight: "600" },
   rtl: { writingDirection: "rtl", textAlign: "right" },
 });

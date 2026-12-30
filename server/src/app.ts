@@ -8,6 +8,9 @@ import helmet from "helmet";
 import morgan from "morgan";
 import { config } from "./config.js";
 import { errorHandler } from "./middleware/error.js";
+import { demoWorld, setDemoCheck } from "./middleware/auth.js";
+import { demoEnabled } from "./lib/demo.js";
+import { dashboardRouter } from "./routes/dashboard.js";
 import { authRouter } from "./routes/auth.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { healthRouter } from "./routes/health.js";
@@ -40,7 +43,7 @@ export function createApp() {
       crossOriginResourcePolicy: { policy: "cross-origin" },
     }),
   );
-  app.use(cors({ origin: config.corsOrigin === "*" ? true : config.corsOrigin.split(",") }));
+  app.use(cors({ origin: config.corsOrigin === "*" ? true : config.corsOrigin.split(","), exposedHeaders: ["Content-Disposition"] }));
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true, limit: "2mb" }));
   app.use(morgan(config.nodeEnv === "production" ? "combined" : "dev"));
@@ -54,7 +57,10 @@ export function createApp() {
   );
 
   app.use("/health", healthRouter);
+  setDemoCheck(demoEnabled);
+  app.use(demoWorld);
   app.use("/auth", authRouter);
+  app.use("/dashboard", dashboardRouter);
   app.use("/me", meRouter);
   app.use("/catalog", catalogRouter);
   app.use("/public", publicRouter);

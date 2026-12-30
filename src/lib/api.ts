@@ -1,11 +1,14 @@
 import { canQueuePath, enqueueRequest, listQueuedRequests, removeQueuedRequest } from "./offlineQueue";
 
+// Every copy of the app, including Expo sessions over USB or Wi-Fi, uses the one online server.
+const LIVE_API_URL = "https://app.gbtfinafrica.com";
+
 function resolveApiUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
-  if (typeof window !== "undefined" && window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+  if (!__DEV__ && typeof window !== "undefined" && window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
     return window.location.origin;
   }
-  return __DEV__ ? "http://localhost:4000" : "https://app.gbtfinafrica.com";
+  return LIVE_API_URL;
 }
 
 export const API_URL = resolveApiUrl();
@@ -30,9 +33,163 @@ export type SessionUser = {
     regionName?: string | null;
   } | null;
   adminAccess?: { allowed: boolean; modify: boolean; data: boolean };
+  isDemo?: boolean;
+  roleNames?: string[];
 };
 
+type Session = { accessToken: string; refreshToken: string; user: SessionUser };
+
+export type DemoAccount = { role: string; roleName: string; name: string; email: string; place: string; summary: string };
+export type Slideshow = { effect: "slide" | "fade"; seconds: number };
+export type ReviewDecision = "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "RETURNED";
+export type ReportSummary = {
+  id: string;
+  reportType: string;
+  status: string;
+  syncStatus: string;
+  submittedAt: string;
+  otherRoleDescription: string | null;
+  submittedBy: string;
+  country: string;
+  region: string;
+  period: string;
+  mine: boolean;
+};
+export type ReportAccess = { level: "all" | "region" | "country" | "own" | "none"; places: string[]; canSubmit: boolean; canReview: boolean; canViewOthers: boolean };
+export type ReportView = "mine" | "team" | "waiting";
+export type ReportList = { access: ReportAccess; view: ReportView; total: number; waiting: number; page: number; hasMore: boolean; reports: ReportSummary[] };
+export type ReportDetail = ReportSummary & {
+  fields: { key: string; label: string; value: string; original: string; kind: "text" | "choice" | "plain" }[];
+  history: { id: string; decision: string; notes: string; originalNotes: string; createdAt: string; reviewer: string; reviewerRole: string }[];
+  photos: { id: string; name: string; path: string }[];
+  filename?: string;
+  originalLanguage: string;
+  source: "app" | "jotform";
+  canReview: boolean;
+};
+export type CompilePeriod = "month" | "quarter" | "half" | "year" | "custom" | "named";
+export type CompileFilters = { period: CompilePeriod; named?: string; from: string; to?: string; source?: string; group?: string; status?: string; area?: string };
+export type CompiledReport = {
+  level: "all" | "region" | "country";
+  title: string;
+  period: CompilePeriod;
+  named?: string;
+  from: string;
+  to: string;
+  area: string[];
+  source: string;
+  sourceLabel: string;
+  status: "all" | "approved";
+  group: string;
+  groupLabel: string;
+  quarterly: boolean;
+  counted: { label: string; value: number };
+  reports: number;
+  waiting: number;
+  top: { title: string; label: string; value: number } | null;
+  columns: { key: string; label: string }[];
+  rows: { label: string; values: number[]; reports: number }[];
+  total: number[];
+  generatedAt: string;
+  demo: boolean;
+  filename: string;
+  facts?: { kind: "period" | "area" | "text" | "plain" | "top"; label: string; value: string }[];
+  layout?: {
+    organization: string;
+    tagline: string;
+    showLogo: boolean;
+    footer: string;
+    showFooterDate: boolean;
+    note: string;
+    total: string;
+    unspecified: string;
+    dateFormat: "medium" | "long" | "dmy" | "mdy" | "iso";
+    yearStart: number;
+    tint: string;
+  };
+  email?: { senders: { id: string; name: string }[]; recipients: "leaders" | "members" | "anyone" } | null;
+  options: {
+    sources: { value: string; label: string }[];
+    groups: { value: string; label: string }[];
+    areas: string[];
+    area: string;
+    periods?: { value: CompilePeriod; label: string }[];
+    namedPeriods?: { name: string; from: string; to: string }[];
+    maxCustomDays?: number;
+    statusLocked?: boolean;
+    formats?: ("pdf" | "csv")[];
+  };
+};
+type Tally = { total: number; waiting: number; approved: number; returned: number; rejected: number };
+export type Dashboard = {
+  isDemo: boolean;
+  roles: { code: string; name: string }[];
+  defaultReportRole: string;
+  reports: ReportAccess & { mine: Tally; team: Tally; recent: ReportSummary[] };
+  travel: { canSubmit: boolean; canReview: boolean; mine: number; waiting: number };
+  contracts: { canSign: boolean; canCountersign: boolean; mine: number; pending: number };
+  payments: { canInitiate: boolean; toSign: number; open: number };
+  beneficiaries: { canSubmit: boolean; total: number };
+  trainer: boolean;
+  faithSigned: boolean;
+  unread: number;
+  adminPortal: boolean;
+  access: { key: string; label: string; allowed: boolean }[];
+};
+export type TravelRequest = {
+  id: string;
+  status: string;
+  name: string;
+  classHostName: string;
+  location: string;
+  milesFromHome: number;
+  trainingStart: string;
+  trainingFinish: string;
+  travelMethod: string;
+  sleepLocation: string;
+  totalTravelCost: number;
+  mealAllowance: number;
+  totalLodgingCost: number;
+  totalFundsRequested: number;
+  comments: string;
+  reviewNotes: string;
+  createdAt: string;
+};
+
+// When the server is still preparing some translations, screens load their content again shortly after.
+const refreshListeners = new Set<() => void>();
+const refreshTries = new Map<string, number>();
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function onTranslationsReady(listener: () => void) {
+  refreshListeners.add(listener);
+  return () => {
+    refreshListeners.delete(listener);
+  };
+}
+
+function trackPending(path: string, pending: unknown) {
+  if (pending === undefined) return;
+  if (!pending) {
+    refreshTries.delete(path);
+    return;
+  }
+  const tries = refreshTries.get(path) ?? 0;
+  if (tries >= 5) return;
+  refreshTries.set(path, tries + 1);
+  refreshTimer ??= setTimeout(() => {
+    refreshTimer = null;
+    refreshListeners.forEach((listener) => listener());
+  }, 2500 * (tries + 1));
+}
+
+let queuePaused = false;
+export function pauseOfflineQueue(paused: boolean) {
+  queuePaused = paused;
+}
+
 export type AppConfig = {
+  slideshow?: Slideshow;
   theme: {
     organizationName: string;
     appName: string;
@@ -65,7 +222,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     });
   } catch (error) {
     const method = String(options.method ?? "GET").toUpperCase();
-    if (!skipQueue && canQueuePath(path, method) && typeof options.body === "string") {
+    if (!skipQueue && !queuePaused && canQueuePath(path, method) && typeof options.body === "string") {
       await enqueueRequest({ path, method, body: options.body });
       throw new Error("Saved on this device. GBTF will send it when the server is reachable.");
     }
@@ -80,10 +237,11 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   if (!response.ok) {
     if (response.status === 401 && token && !retried && refreshAccessToken && path !== "/auth/refresh") {
       const nextToken = await refreshAccessToken();
-      if (nextToken) return request<T>(path, options, nextToken, true, timeoutMs);
+      if (nextToken) return request<T>(path, options, nextToken, true, timeoutMs, skipQueue);
     }
     throw new Error(data?.error?.message ?? "Request failed");
   }
+  if (!options.method) trackPending(path, data?.translationPending);
   return data as T;
 }
 
@@ -99,7 +257,56 @@ export async function flushQueuedRequests(token?: string) {
   }
 }
 
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+export function compileParams(filters: CompileFilters & { lang?: string }) {
+  return Object.entries(filters)
+    .filter(([, value]) => value)
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+    .join("&");
+}
+
 export const api = {
+  demoAccounts() {
+    return request<{ enabled: boolean; accounts: DemoAccount[] }>("/auth/demo");
+  },
+  demoLogin(role: string) {
+    return request<Session>("/auth/demo", post({ role }), undefined, false, 30000);
+  },
+  dashboard(token: string) {
+    return request<Dashboard>("/dashboard", {}, token);
+  },
+  reports(token: string, query: { view?: ReportView; status?: string; search?: string; page?: number }) {
+    const params = Object.entries(query)
+      .filter(([, value]) => value)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+      .join("&");
+    return request<ReportList>(`/reports?${params}`, {}, token);
+  },
+  compiledReport(token: string, filters: CompileFilters | null) {
+    return request<CompiledReport>(`/reports/compiled${filters ? `?${compileParams(filters)}` : ""}`, {}, token, false, 30000);
+  },
+  emailCompiledReport(token: string, filters: CompileFilters & { lang?: string }, body: { to: string[]; sender?: string; format: "pdf" | "csv" }) {
+    return request<{ sent: number; failed: string[]; demo: boolean }>(`/reports/compiled/email?${compileParams(filters)}`, post(body), token, false, 60000, true);
+  },
+  report(token: string, id: string, language: string) {
+    return request<{ report: ReportDetail; translationPending?: boolean }>(`/reports/${encodeURIComponent(id)}?lang=${encodeURIComponent(language)}`, {}, token);
+  },
+  reviewReport(token: string, id: string, status: ReviewDecision, notes: string) {
+    return request<{ id: string; status: string }>(`/reports/${encodeURIComponent(id)}/review`, post({ status, notes }), token, false, 20000, true);
+  },
+  travelRequests(token: string, language: string) {
+    return request<{ canReview: boolean; requests: TravelRequest[] }>(`/travel-requests?lang=${encodeURIComponent(language)}`, {}, token);
+  },
+  reviewTravel(token: string, id: string, status: ReviewDecision, notes: string) {
+    return request<{ id: string; status: string }>(`/travel-requests/${encodeURIComponent(id)}/review`, post({ status, notes }), token, false, 20000, true);
+  },
+  uiStrings(language: string) {
+    return request<{ strings: Record<string, string>; reviewed?: Record<string, string> }>(`/public/ui-strings?lang=${encodeURIComponent(language)}`);
+  },
+  translateUiStrings(language: string, texts: string[]) {
+    return request<{ strings: Record<string, string>; translationPending?: boolean }>("/public/ui-strings", post({ language, texts }), undefined, false, 20000, true);
+  },
   login(email: string, password: string) {
     return request<{ accessToken: string; refreshToken: string; user: SessionUser }>("/auth/login", {
       method: "POST",
@@ -115,6 +322,7 @@ export const api = {
   publicEvents(language: string) {
     return request<{
       events: {
+        originalEventType?: string | null;
         id: string;
         title: string;
         originalTitle?: string | null;
@@ -142,7 +350,9 @@ export const api = {
       theme: AppConfig["theme"];
       sections: { code: string; title: string; originalTitle?: string; visible: boolean; sortOrder: number }[];
       website: string;
-      social: { title: string; url: string }[];
+      social: { title: string; originalTitle?: string; url: string }[];
+      slideshow?: Slideshow;
+      translationPending?: boolean;
       posts: {
         id: string;
         title: string;
@@ -163,11 +373,11 @@ export const api = {
         translationStatus: string;
       }[];
       media: { id: string; title: string; originalTitle?: string; caption?: string | null; originalCaption?: string | null; mimeType: string; category?: string | null; publishedAt?: string | null; isDemo?: boolean }[];
-      conversations: { id: string; title: string; originalTitle: string; body: string }[];
-      links: { id: string; title: string; originalTitle?: string; url?: string | null; description?: string | null; originalDescription?: string | null; category: string; isDemo?: boolean }[];
+      conversations: { id: string; title: string; originalTitle: string; body: string; originalBody?: string }[];
+      links: { id: string; title: string; originalTitle?: string; url?: string | null; description?: string | null; originalDescription?: string | null; category: string; originalCategory?: string; isDemo?: boolean }[];
     }>(`/public/home?lang=${encodeURIComponent(language)}`, {}, token, false, 30000);
   },
-  publicPost(id: string, language: string) {
+  publicPost(id: string, language: string, token?: string) {
     return request<{
       post: {
         id: string;
@@ -176,33 +386,38 @@ export const api = {
         originalTitle: string;
         originalBody: string;
         category?: string | null;
+        originalCategory?: string | null;
         authorName?: string | null;
         publishedAt?: string | null;
         featuredImages?: string[];
         mediaJson?: unknown;
         contentType?: string;
+        review?: { status: string; submittedAt: string; note: string; canReview: boolean; images: { id: string; path: string }[] } | null;
       };
-    }>(`/public/posts/${id}?lang=${encodeURIComponent(language)}`);
+    }>(`/public/posts/${id}?lang=${encodeURIComponent(language)}`, {}, token);
   },
-  myPosts(token: string) {
+  reviewPost(token: string, id: string, decision: "APPROVED" | "REJECTED", note: string) {
+    return request<{ id: string; status: string }>(`/public/posts/${encodeURIComponent(id)}/review`, post({ decision, note }), token, false, 20000, true);
+  },
+  myPosts(token: string, language = "en") {
     return request<{ posts: { id: string; title: string; body: string; contentType: string; status: string; reviewNote?: string | null }[] }>(
-      "/public/posts/mine",
+      `/public/posts/mine?lang=${encodeURIComponent(language)}`,
       {},
       token,
     );
   },
-  createPost(token: string, body: { title: string; body: string; contentType: string; category?: string; imageIds: string[] }) {
+  createPost(token: string, body: { title: string; body: string; contentType: string; category?: string; imageIds: string[]; language?: string }) {
     return request<{ post: { id: string; status: string } }>("/public/posts", { method: "POST", body: JSON.stringify(body) }, token);
   },
   conversation(id: string, language: string, token?: string) {
-    return request<{ conversation: { id: string; title: string; originalTitle: string; posts: { id: string; authorName: string; body: string; originalBody: string; originalLanguage: string }[] } }>(
+    return request<{ conversation: { id: string; title: string; originalTitle: string; body?: string | null; originalBody?: string | null; posts: { id: string; authorName: string; body: string; originalBody: string; originalLanguage: string }[] } }>(
       `/public/conversations/${id}?lang=${encodeURIComponent(language)}`,
       {},
       token,
     );
   },
   postConversation(id: string, body: { body: string; language: string; authorName?: string }, token?: string) {
-    return request<{ post: { id: string } }>(`/public/conversations/${id}/posts`, { method: "POST", body: JSON.stringify(body) }, token);
+    return request<{ post: { id: string } }>(`/public/conversations/${id}/posts`, { method: "POST", body: JSON.stringify(body) }, token, false, 15000, true);
   },
   form(slug: string, language: string, token?: string) {
     return request<{
@@ -233,7 +448,7 @@ export const api = {
     });
   },
   submitReport(token: string, body: Record<string, unknown>) {
-    return request<{ id: string; reportType: string; status: string }>(
+    return request<{ id: string; reportType: string; status: string; syncStatus?: string }>(
       "/reports",
       { method: "POST", body: JSON.stringify(body) },
       token,
@@ -267,10 +482,10 @@ export const api = {
       token,
     );
   },
-  events(token: string) {
+  events(token: string, language = "en") {
     return request<{
       events: { id: string; title: string | null; eventType: string | null; startsAt: string | null; coordinatorName: string | null }[];
-    }>("/events", {}, token);
+    }>(`/events?lang=${encodeURIComponent(language)}`, {}, token);
   },
   faith(token: string) {
     return request<{ version: string; body: string }>("/faith", {}, token);
@@ -342,6 +557,7 @@ export const api = {
       notifications: {
         id: string;
         title: string;
+        originalTitle?: string;
         body: string;
         readAt: string | null;
         createdAt: string;
@@ -369,7 +585,7 @@ export const api = {
       }[];
     }>("/payments/mine", {}, token);
   },
-  payment(token: string, id: string) {
+  payment(token: string, id: string, language = "en") {
     return request<{
       payment: {
         id: string;
@@ -390,7 +606,7 @@ export const api = {
         managerEmail: string;
         notes: string | null;
       };
-    }>(`/payments/${id}`, {}, token);
+    }>(`/payments/${id}?lang=${encodeURIComponent(language)}`, {}, token);
   },
   signPayment(token: string, id: string, body: Record<string, unknown>) {
     return request<{ payment: { id: string; uniquePaymentReference: string; status: string } }>(
@@ -426,24 +642,26 @@ export const api = {
       undefined,
       false,
       90000,
+      true,
     );
   },
   readNotification(token: string, id: string) {
     return request<{ notification: { id: string } }>(`/notifications/${id}/read`, { method: "POST" }, token);
   },
-  async downloadPdf(token: string, path: string, retried = false): Promise<ArrayBuffer> {
+  async downloadFile(token: string, path: string, retried = false): Promise<{ buffer: ArrayBuffer; filename: string }> {
     const response = await fetch(`${API_URL}${path}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!response.ok) {
       if (response.status === 401 && !retried && refreshAccessToken) {
         const nextToken = await refreshAccessToken();
-        if (nextToken) return api.downloadPdf(nextToken, path, true);
+        if (nextToken) return api.downloadFile(nextToken, path, true);
       }
       const data = await response.json().catch(() => ({}));
       throw new Error(data?.error?.message ?? "The PDF could not be created.");
     }
-    return response.arrayBuffer();
+    const filename = /filename="([\w.-]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "";
+    return { buffer: await response.arrayBuffer(), filename };
   },
   uploadSignature(token: string, strokes: { x: number; y: number }[][]) {
     return request<{ id: string }>("/files/signature", { method: "POST", body: JSON.stringify({ strokes }) }, token);
@@ -454,7 +672,11 @@ export const api = {
     retried = false,
   ): Promise<{ id: string }> {
     const data = new FormData();
-    data.append("file", { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
+    if (typeof document !== "undefined" && /^(blob|data|file):/.test(file.uri) && typeof navigator !== "undefined" && navigator.product !== "ReactNative") {
+      data.append("file", await (await fetch(file.uri)).blob(), file.name);
+    } else {
+      data.append("file", { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
+    }
     if (file.visibility) data.append("visibility", file.visibility);
     if (file.category) data.append("category", file.category);
     const response = await fetch(`${API_URL}/files`, {

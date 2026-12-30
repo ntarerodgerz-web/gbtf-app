@@ -185,9 +185,9 @@ export default function BeneficiaryFormScreen() {
 }
 
 const styles = StyleSheet.create({
-  section: { fontSize: 18, fontWeight: "700", color: colors.text, marginTop: 8 },
+  section: { fontSize: 18, fontWeight: "600", color: colors.text, marginTop: 8 },
   error: { color: colors.danger },
   saved: { color: colors.text, fontSize: 16 },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

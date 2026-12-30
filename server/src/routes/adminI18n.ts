@@ -6,11 +6,22 @@ import { requireAdminModule } from "../middleware/admin.js";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { defaultHomeSections, ensureLanguages } from "../lib/languages.js";
-import { queueEntityTranslations, translationStats } from "../lib/translate.js";
+import { detectLanguageSoon, forgetTranslationSettings, queueEntityTranslations, rememberTranslation, retryTranslation, translationStats, unreviewedTypes } from "../lib/translate.js";
+import { scheduleTranslationSweep, sweepState } from "../lib/translationSweep.js";
+import { slideshowSettings } from "../lib/cms.js";
 import { writeAudit } from "../lib/audit.js";
 
 export const adminI18nRouter = Router();
 adminI18nRouter.use(requireAuth, requireAdminModule("modify"));
+adminI18nRouter.use((req, res, next) => {
+  if (req.method !== "GET" && !req.path.startsWith("/translations")) res.on("finish", () => res.statusCode < 400 && scheduleTranslationSweep());
+  next();
+});
+
+adminI18nRouter.post("/translations/prepare", (_req, res) => {
+  scheduleTranslationSweep(0);
+  res.status(202).json({ sweep: { ...sweepState(), running: true } });
+});
 
 adminI18nRouter.get("/languages", async (_req, res, next) => {
   try {
@@ -84,6 +95,7 @@ adminI18nRouter.put("/settings", async (req: AuthedRequest, res, next) => {
       update: { value: req.body },
       create: { key: "app.translation", value: req.body },
     });
+    forgetTranslationSettings();
     res.json(saved.value);
   } catch (error) {
     next(error);
@@ -94,7 +106,8 @@ adminI18nRouter.get("/home", async (_req, res, next) => {
   try {
     await ensureLanguages();
     const home = await prisma.systemSetting.findUnique({ where: { key: "app.home" } });
-    res.json(home?.value ?? { sections: defaultHomeSections, website: "https://gbtfinafrica.com", social: [] });
+    const value = (home?.value ?? { sections: defaultHomeSections, website: "https://gbtfinafrica.com", social: [] }) as object;
+    res.json({ ...value, slideshow: slideshowSettings(value) });
   } catch (error) {
     next(error);
   }
@@ -102,10 +115,13 @@ adminI18nRouter.get("/home", async (_req, res, next) => {
 
 adminI18nRouter.put("/home", async (req: AuthedRequest, res, next) => {
   try {
+    const current = ((await prisma.systemSetting.findUnique({ where: { key: "app.home" } }))?.value ?? {}) as Record<string, unknown>;
+    const merged = { ...current, ...z.record(z.string(), z.unknown()).parse(req.body) };
+    const value = JSON.parse(JSON.stringify({ ...merged, slideshow: slideshowSettings(merged) }));
     const saved = await prisma.systemSetting.upsert({
       where: { key: "app.home" },
-      update: { value: req.body },
-      create: { key: "app.home", value: req.body },
+      update: { value },
+      create: { key: "app.home", value },
     });
     await writeAudit({ userId: req.auth!.sub, action: "cms.home.update", entity: "SystemSetting", entityId: "app.home" });
     res.json(saved.value);
@@ -114,10 +130,23 @@ adminI18nRouter.put("/home", async (req: AuthedRequest, res, next) => {
   }
 });
 
-adminI18nRouter.get("/translations", async (_req, res, next) => {
+adminI18nRouter.get("/translations", async (req, res, next) => {
   try {
-    const records = await prisma.translationRecord.findMany({ orderBy: { updatedAt: "desc" }, take: 100 });
-    res.json({ records, stats: await translationStats() });
+    const kind = String(req.query.kind ?? "");
+    const search = String(req.query.search ?? "").trim();
+    const language = String(req.query.language ?? "").trim();
+    const hidden = [...unreviewedTypes];
+    const records = await prisma.translationRecord.findMany({
+      where: {
+        entityType: kind === "ui" ? "UiString" : { notIn: hidden },
+        ...(kind === "failed" ? { status: "FAILED" } : {}),
+        ...(language ? { targetLang: language } : {}),
+        ...(search ? { OR: [{ sourceText: { contains: search, mode: "insensitive" } }, { translatedText: { contains: search, mode: "insensitive" } }] } : {}),
+      },
+      orderBy: [{ reviewed: "asc" }, { updatedAt: "desc" }],
+      take: 100,
+    });
+    res.json({ records, stats: await translationStats(), sweep: sweepState() });
   } catch (error) {
     next(error);
   }
@@ -130,6 +159,7 @@ adminI18nRouter.put("/translations/:id", async (req: AuthedRequest, res, next) =
       where: { id: String(req.params.id) },
       data: { translatedText: body.translatedText, reviewed: body.reviewed ?? true, status: "COMPLETE" },
     });
+    rememberTranslation(record);
     res.json({ record });
   } catch (error) {
     next(error);
@@ -138,9 +168,9 @@ adminI18nRouter.put("/translations/:id", async (req: AuthedRequest, res, next) =
 
 adminI18nRouter.post("/translations/:id/retry", async (req, res, next) => {
   try {
-    const record = await prisma.translationRecord.findUnique({ where: { id: String(req.params.id) } });
-    if (!record) throw new AppError(404, "NOT_FOUND", "Translation not found.");
-    await queueEntityTranslations(record.entityType, record.entityId, { [record.field]: record.sourceText }, record.sourceLang);
+    const result = await retryTranslation(String(req.params.id));
+    if (!result) throw new AppError(404, "NOT_FOUND", "Translation not found.");
+    if (result.status === "FAILED") throw new AppError(502, "TRANSLATION_FAILED", "The translation service is unavailable. Try again shortly.");
     res.json({ ok: true });
   } catch (error) {
     next(error);
@@ -171,9 +201,10 @@ adminI18nRouter.post("/conversations", async (req: AuthedRequest, res, next) => 
         body: body.body,
         visibility: body.visibility ?? "PUBLIC",
         createdById: req.auth!.sub,
+        originalLanguage: await detectLanguageSoon(body.title + "\n" + (body.body ?? ""), "en"),
       },
     });
-    queueEntityTranslations("Conversation", conversation.id, { title: conversation.title, body: conversation.body ?? "" }, "en").catch(() => undefined);
+    queueEntityTranslations("Conversation", conversation.id, { title: conversation.title, body: conversation.body ?? "" }, conversation.originalLanguage).catch(() => undefined);
     res.status(201).json({ conversation });
   } catch (error) {
     next(error);

@@ -146,7 +146,8 @@ export default function TravelFormScreen() {
     return (
       <ThankYouScreen
         title="Thank you"
-        subtitle={`${translate("This travel fund request is stored in the GBTF database.")} ${translate("Total funds requested (USD)")}: ${saved.total}`}
+        subtitle="This travel fund request is stored in the GBTF database."
+        detail={`${translate("Total funds requested (USD)")}: ${saved.total}`}
         reference={saved.id}
         token={token}
         backTitle="Back to Home"
@@ -314,9 +315,9 @@ export default function TravelFormScreen() {
 }
 
 const styles = StyleSheet.create({
-  total: { color: colors.text, fontWeight: "700" },
+  total: { color: colors.text, fontWeight: "600" },
   error: { color: colors.danger },
   saved: { color: colors.text, fontSize: 16 },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
 });

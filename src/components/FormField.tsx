@@ -91,6 +91,8 @@ export function FormField({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder ? translate(placeholder) : placeholder}
+        placeholderTextColor={colors.subtle}
+        accessibilityLabel={translate(label)}
         keyboardType={keyboardType}
         multiline={multiline}
         autoCapitalize={keyboardType === "email-address" ? "none" : "sentences"}
@@ -209,7 +211,7 @@ export function DateField({
         <Text style={value ? styles.dropdownValue : styles.dropdownPlaceholder}>
           {value ? formatDisplayDate(value) : translate("Choose date")}
         </Text>
-        <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+        <Ionicons name="calendar-outline" size={18} color={colors.muted} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.modalBackdrop}>
@@ -220,7 +222,7 @@ export function DateField({
                 onPress={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1))}
                 style={styles.monthButton}
               >
-                <Text style={styles.monthButtonText}>‹</Text>
+                <Ionicons name="chevron-back" size={20} color={colors.text} />
               </Pressable>
               <Text style={styles.monthTitle}>
                 {translate(monthNames[visibleMonth.getMonth()])} {visibleMonth.getFullYear()}
@@ -229,7 +231,7 @@ export function DateField({
                 onPress={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1))}
                 style={styles.monthButton}
               >
-                <Text style={styles.monthButtonText}>›</Text>
+                <Ionicons name="chevron-forward" size={20} color={colors.text} />
               </Pressable>
             </View>
             <View style={styles.weekRow}>
@@ -306,17 +308,19 @@ export function DropdownField({
         style={[styles.dropdown, invalid ? styles.invalid : null]}
       >
         <Text style={value ? styles.dropdownValue : styles.dropdownPlaceholder}>{value ? translate(value) : translate(placeholder)}</Text>
-        <Text style={styles.chevron}>▾</Text>
+        <Ionicons name="chevron-down" size={18} color={colors.muted} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
         <View style={styles.modalBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} />
           <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{translate(label)}</Text>
             {searchable ? (
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={translate("Search")}
+                placeholderTextColor={colors.subtle}
                 autoCorrect={false}
                 style={styles.search}
               />
@@ -331,7 +335,8 @@ export function DropdownField({
                   }}
                   style={[styles.modalOption, value === option ? styles.choiceActive : null]}
                 >
-                  <Text style={[styles.choiceText, value === option ? styles.choiceTextActive : null]}>{translate(option)}</Text>
+                  <Text style={[styles.optionText, value === option ? styles.choiceTextActive : null]}>{translate(option)}</Text>
+                  {value === option ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
                 </Pressable>
               ))}
             </ScrollView>
@@ -377,96 +382,38 @@ export function ChoiceField({
 }
 
 const styles = StyleSheet.create({
-  label: { marginBottom: 6, color: colors.text, fontWeight: "600" },
-  star: { color: colors.text, fontWeight: "700" },
+  label: { marginBottom: 6, color: colors.text, fontWeight: "500", fontSize: 14, lineHeight: 20 },
+  star: { color: colors.danger, fontWeight: "600" },
   starInvalid: { color: colors.danger },
   invalid: { borderColor: colors.danger },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: colors.white,
-    color: colors.text,
-  },
-  multiline: { minHeight: 96, textAlignVertical: "top" },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  choice: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.white,
-  },
-  choiceActive: { borderColor: colors.primary, backgroundColor: "#F3E8FF" },
-  choiceText: { color: colors.text, fontWeight: "600" },
-  choiceTextActive: { color: colors.primary },
+  input: { borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, backgroundColor: colors.white, color: colors.text, fontSize: 15 },
+  multiline: { minHeight: 100, textAlignVertical: "top" },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choice: { borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.white },
+  choiceActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  choiceText: { color: colors.text, fontWeight: "500", fontSize: 14 },
+  choiceTextActive: { color: colors.primary, fontWeight: "600" },
   nameRow: { flexDirection: "row", gap: spacing.sm },
-  nameCol: { flex: 1 },
+  nameCol: { flex: 1, minWidth: 0 },
   hint: { marginTop: 4, color: colors.muted, fontSize: 12 },
-  dropdown: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: colors.white,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  dropdownValue: { color: colors.text, fontSize: 16 },
-  dropdownPlaceholder: { color: colors.muted, fontSize: 16 },
-  chevron: { color: colors.primary, fontSize: 18 },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(31,22,48,0.35)",
-    justifyContent: "center",
-    padding: spacing.lg,
-  },
-  modalCard: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: spacing.sm,
-    maxHeight: "80%",
-  },
+  dropdown: { borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, backgroundColor: colors.white, minHeight: 44, flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  dropdownValue: { flex: 1, color: colors.text, fontSize: 15 },
+  dropdownPlaceholder: { flex: 1, color: colors.subtle, fontSize: 15 },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(17,19,26,0.45)", justifyContent: "center", alignItems: "center", padding: spacing.lg },
+  modalCard: { width: "100%", maxWidth: 400, backgroundColor: colors.white, borderRadius: 12, padding: 12, maxHeight: "80%" },
+  modalTitle: { color: colors.text, fontWeight: "600", fontSize: 16, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 12 },
   optionList: { maxHeight: 360 },
-  search: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 8,
-    color: colors.text,
-  },
-  modalOption: {
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-  },
-  calendarHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  monthButton: { paddingHorizontal: 12, paddingVertical: 6 },
-  monthButtonText: { color: colors.primary, fontSize: 28, fontWeight: "700" },
-  monthTitle: { color: colors.text, fontWeight: "700", fontSize: 16 },
+  search: { borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, backgroundColor: colors.white, marginBottom: 8, color: colors.text, fontSize: 15 },
+  modalOption: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 8 },
+  optionText: { flex: 1, color: colors.text, fontSize: 15 },
+  calendarHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  monthButton: { padding: 8 },
+  monthTitle: { color: colors.text, fontWeight: "600", fontSize: 16 },
   weekRow: { flexDirection: "row" },
-  weekDay: { width: "14.28%", textAlign: "center", color: colors.muted, fontWeight: "700", marginBottom: 6 },
+  weekDay: { width: "14.28%", textAlign: "center", color: colors.muted, fontWeight: "500", fontSize: 12, marginBottom: 6 },
   dayGrid: { flexDirection: "row", flexWrap: "wrap" },
-  dayCell: {
-    width: "14.28%",
-    aspectRatio: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-  },
+  dayCell: { width: "14.28%", aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 8 },
   dayCellActive: { backgroundColor: colors.primary },
-  dayText: { color: colors.text, fontWeight: "600" },
-  dayTextActive: { color: colors.white },
+  dayText: { color: colors.text, fontSize: 14 },
+  dayTextActive: { color: colors.white, fontWeight: "600" },
 });

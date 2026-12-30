@@ -12,6 +12,7 @@ const modifyNav = [
   ["forms", "Forms and Documents"],
   ["posts", "Announcements and Posts"],
   ["publicHome", "Public Home Page Manager"],
+  ["slideshow", "Image Slideshow Effect"],
   ["publicContent", "Public Content Manager"],
   ["languages", "Language Management Centre"],
   ["translationSettings", "Translation Settings"],
@@ -27,9 +28,11 @@ const modifyNav = [
 const dataNav = [
   ["overview", "Data Overview"],
   ["users", "User Management"],
+  ["demo", "Demo Accounts"],
   ["submissions", "Forms and Submissions"],
   ["jotform", "Jotform Tables"],
   ["reports", "Reports Management"],
+  ["reportSettings", "Report Settings"],
   ["originalReports", "Original-language submissions"],
   ["translatedReports", "Translated reports"],
   ["messages", "Original and translated messages"],
@@ -37,6 +40,119 @@ const dataNav = [
   ["posts", "Announcements and Posts Records"],
   ["audit", "Activity and Audit Records"],
 ];
+
+function can(code) {
+  const user = state.user || {};
+  return Boolean(user.adminAccess?.manage || (user.roles || []).includes("super_administrator") || (code && (user.permissions || []).includes(code)));
+}
+
+function navItems(workspace) {
+  if (workspace === "modify") return modifyNav;
+  return dataNav.filter(([id]) => {
+    if (id === "demo" || id === "reportSettings") return can();
+    if (id === "users") return can("users.manage") || can("admin.data");
+    if (id === "audit") return can("audit.view");
+    if (["overview", "reports", "originalReports", "translatedReports"].includes(id)) return true;
+    return can("admin.data");
+  });
+}
+
+function openDialog(html, onClose) {
+  $("recordDetail")?.remove();
+  const dialog = document.createElement("dialog");
+  dialog.id = "recordDetail";
+  dialog.className = "record-detail";
+  dialog.innerHTML = html;
+  dialog.querySelectorAll("[data-close]").forEach((button) => (button.onclick = () => dialog.close()));
+  dialog.onclose = () => {
+    dialog.remove();
+    onClose?.();
+  };
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+// Runs an action from a button and shows any failure beside it.
+async function attempt(button, target, work) {
+  button.disabled = true;
+  target.textContent = "";
+  target.className = "";
+  try {
+    await work();
+  } catch (error) {
+    target.className = "error";
+    target.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const syncLabels = { LOCAL_ONLY: "App only", PENDING: "Sending", SYNCED_WITH_JOTFORM: "In Jotform", SYNC_FAILED: "Failed", RECEIVED: "Received", NOT_APPLICABLE: "" };
+
+async function showReport(id, row, startOriginal) {
+  const result = await api(`/admin/data/reports/${id}`);
+  const translated = result.fields.some((field) => field.english !== field.value);
+  let original = startOriginal || !translated;
+  let changed = false;
+  const title = [row?.title, row?.submittedBy || result.submittedBy].filter(Boolean).join(" · ");
+  const decisions = [["APPROVED", "Approve", ""], ["RETURNED", "Return for changes", "ghost"], ["REJECTED", "Reject", "danger"], ["UNDER_REVIEW", "Mark under review", "ghost"]];
+  const dialog = openDialog(
+    `<div class="detail-head"><div><h2>${escapeHtml(title)}</h2><p>${badge(result.report.status)} ${escapeHtml(String(result.submittedAt).slice(0, 10))} · Original language: ${escapeHtml(result.originalLanguage)} · ${escapeHtml(syncLabels[result.report.syncStatus] || "")}${result.imported ? ` · Jotform submission ${escapeHtml(result.imported.id)}` : ""}</p></div><div class="actions"><button class="ghost" data-print>Print</button><button data-close>Close</button></div></div>
+    ${translated ? '<div class="actions sync-bar"><button data-lang="en">English translation</button><button data-lang="original">Original language</button></div>' : result.originalLanguage !== "en" ? '<p class="error">The English translation is not ready yet. The original text is shown.</p>' : ""}
+    <dl data-fields></dl>
+    ${result.photos.length && !result.imported ? `<div class="report-photos">${result.photos.map((photo) => `<a href="${escapeHtml(photo.path)}" title="${escapeHtml(photo.name)}" target="_blank" rel="noopener"><img src="${escapeHtml(photo.path)}" alt="${escapeHtml(photo.name)}" /></a>`).join("")}</div>` : ""}
+    ${result.history.length ? `<h3>Review history</h3>${result.history.map((item) => `<p>${badge(item.decision)} ${escapeHtml(item.reviewer)} · ${escapeHtml(String(item.createdAt).slice(0, 10))}${item.notes ? `<br>${escapeHtml(item.notes)}` : ""}</p>`).join("")}` : ""}
+    ${result.canReview ? `<section class="card-block no-print"><h3>Review</h3><label>Notes for the author (required to return or reject)<textarea data-notes rows="3" maxlength="2000"></textarea></label><div class="actions">${decisions.filter(([value]) => value !== result.report.status).map(([value, label, kind]) => `<button class="${kind}" data-decide="${value}">${label}</button>`).join("")}</div><p data-message></p></section>` : ""}`,
+    () => changed && loadPage(),
+  );
+  const files = new Map((result.imported?.answers || []).filter((answer) => answer.files.length).map((answer) => [`q${answer.key}`, answer.files]));
+  const draw = () => {
+    const rows = result.fields.filter((field) => !files.has(field.key)).map((field) => `<dt>${escapeHtml(field.label)}</dt><dd>${escapeHtml(original ? field.value : field.english)}</dd>`);
+    for (const answer of result.imported?.answers || []) if (answer.files.length) rows.push(`<dt>${escapeHtml(answer.label)}</dt><dd>${fileLinks(answer.files)}</dd>`);
+    const list = dialog.querySelector("[data-fields]");
+    list.innerHTML = rows.join("") || "<dd>This report has no answered fields.</dd>";
+    bindFiles(list);
+    dialog.querySelectorAll("[data-lang]").forEach((button) => (button.className = (button.dataset.lang === "original") === original ? "" : "ghost"));
+  };
+  draw();
+  dialog.querySelectorAll("[data-lang]").forEach((button) => (button.onclick = () => { original = button.dataset.lang === "original"; draw(); }));
+  dialog.querySelector("[data-print]").onclick = () => window.print();
+  dialog.querySelectorAll("[data-decide]").forEach((button) => {
+    button.onclick = () =>
+      attempt(button, dialog.querySelector("[data-message]"), async () => {
+        await api(`/reports/${id}/review`, { method: "POST", body: JSON.stringify({ status: button.dataset.decide, notes: dialog.querySelector("[data-notes]").value.trim() }) });
+        changed = true;
+        dialog.close();
+      });
+  });
+}
+
+async function editUser(user) {
+  const [{ roles }, places] = await Promise.all([api("/admin/roles"), api("/admin/countries")]);
+  const options = (list, value, empty) => `<option value="">${empty}</option>${list.map((name) => `<option ${name === value ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}`;
+  const dialog = openDialog(`<div class="detail-head"><div><h2>${escapeHtml(user.name || user.email)}</h2><p>${escapeHtml(user.email)}</p></div><button class="ghost" data-close>Close</button></div>
+    <h3>Roles</h3>
+    <div class="checks">${roles.map((role) => `<label class="check"><input type="checkbox" value="${escapeHtml(role.code)}" ${user.roles.includes(role.code) ? "checked" : ""} /> ${escapeHtml(role.name)}</label>`).join("")}</div>
+    <div class="row">
+      <label>Country <select data-country>${options(places.countryNames, user.country, "Not assigned")}</select></label>
+      <label>Region <select data-region>${options(places.regions.map((item) => item.name), user.region, "Same as the country")}</select></label>
+    </div>
+    <p class="muted">National coordinators review reports from their country. Regional directors review reports from their region. The change applies the next time the user signs in.</p>
+    <button data-save>Save role and area</button><p data-message></p>`);
+  const country = dialog.querySelector("[data-country]");
+  const region = dialog.querySelector("[data-region]");
+  country.onchange = () => (region.value = "");
+  const save = dialog.querySelector("[data-save]");
+  save.onclick = () =>
+    attempt(save, dialog.querySelector("[data-message]"), async () => {
+      const chosen = [...dialog.querySelectorAll("input:checked")].map((input) => input.value);
+      if (!chosen.length) throw new Error("Choose at least one role.");
+      await api(`/admin/users/${user.id}`, { method: "PUT", body: JSON.stringify({ roles: chosen, countryName: country.value, regionName: region.value }) });
+      dialog.close();
+      loadPage();
+    });
+}
 
 function $(id) {
   return document.getElementById(id);
@@ -62,7 +178,7 @@ async function api(path, options = {}) {
 
 function badge(status) {
   const value = String(status || "");
-  const kind = /APPROVED|COMPLETE|PUBLISHED|ACTIVE/.test(value) ? "ok" : /PENDING|DRAFT|SUBMITTED|UNDER_REVIEW|SCHEDULED/.test(value) ? "warn" : "";
+  const kind = /APPROVED|COMPLETE|PUBLISHED|ACTIVE|SYNCED/.test(value) ? "ok" : /PENDING|DRAFT|SUBMITTED|UNDER_REVIEW|SCHEDULED/.test(value) ? "warn" : "";
   return `<span class="badge ${kind}">${escapeHtml(value)}</span>`;
 }
 
@@ -70,7 +186,15 @@ function pageHead(title, subtitle) {
   return `<div class="page-head"><img class="page-logo" src="./logo.png" alt="GBTF" /><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p></div></div>`;
 }
 
+function leavePage() {
+  if (!window.reportSettingsDirty?.()) return true;
+  if (!confirm("Leave without saving your report settings?")) return false;
+  $("panel").innerHTML = "";
+  return true;
+}
+
 function showHome() {
+  if (!leavePage()) return;
   state.workspace = "";
   $("home").classList.remove("hidden");
   $("workspace").classList.add("hidden");
@@ -81,12 +205,13 @@ function showWorkspace(workspace) {
   state.page = "overview";
   $("home").classList.add("hidden");
   $("workspace").classList.remove("hidden");
-  const items = workspace === "modify" ? modifyNav : dataNav;
+  const items = navItems(workspace);
   $("side").innerHTML = `<h2>${workspace === "modify" ? "Modify the App" : "Manage User Data"}</h2>${items
     .map(([id, label]) => `<button data-page="${id}">${label}</button>`)
     .join("")}`;
   $("side").querySelectorAll("button").forEach((button) => {
     button.onclick = () => {
+      if (!leavePage()) return;
       state.page = button.dataset.page;
       state.jotformId = "";
       state.query = { search: "", status: "", country: "", from: "", to: "", page: 1, language: "" };
@@ -145,7 +270,7 @@ function bindTable(reload, exportPath) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = exportPath.split("/").pop() + ".csv";
+      link.download = serverFilename(response, exportPath.split("/").pop() + ".csv");
       link.click();
     };
   }
@@ -170,6 +295,19 @@ async function shareRecord(module, id, summary) {
   else await navigator.clipboard.writeText(summary);
 }
 
+function serverFilename(response, fallback) {
+  const header = response.headers.get("Content-Disposition") || "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1]);
+    } catch {
+      return fallback;
+    }
+  }
+  return /filename="([^"]+)"/i.exec(header)?.[1] || fallback;
+}
+
 async function downloadPdf(path, filename) {
   const response = await fetch(path, { headers: { Authorization: `Bearer ${state.token}` } });
   if (!response.ok) throw new Error("The file could not be downloaded");
@@ -177,7 +315,7 @@ async function downloadPdf(path, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = filename;
+  link.download = serverFilename(response, filename);
   link.click();
 }
 
@@ -210,7 +348,7 @@ function bindFiles(root) {
         } else {
           const link = document.createElement("a");
           link.href = url;
-          link.download = button.dataset.name;
+          link.download = serverFilename(response, button.dataset.name);
           link.click();
           setTimeout(() => URL.revokeObjectURL(url), 10000);
         }
@@ -298,6 +436,7 @@ async function loadJotform(panel) {
   panel.innerHTML = `${pageHead("Jotform Tables", "All forms and submissions imported from Jotform.")}
     <div class="actions sync-bar">${data.configured ? `<button id="syncJotform" ${data.sync.running ? "disabled" : ""}>${data.sync.running ? "Syncing..." : "Sync from Jotform"}</button>` : ""}<span><strong>${data.forms.length}</strong> forms · <strong>${data.total}</strong> submissions · ${escapeHtml(synced)}</span></div>
     ${data.sync.error ? `<p class="error">${escapeHtml(data.sync.error)}</p>` : ""}
+    ${autoSyncCard(data.autoSync)}
     <div class="table-wrap compact"><table><thead><tr><th>Form</th><th>Submissions</th><th>Latest submission</th></tr></thead><tbody>${data.forms
       .map((form) => `<tr><td title="Form ID ${escapeHtml(form.id)}">${form.count ? `<button class="link" data-form="${escapeHtml(form.id)}">${escapeHtml(form.title)}</button>` : escapeHtml(form.title)}</td><td>${form.count}</td><td>${escapeHtml(String(form.latestAt || "").slice(0, 10))}</td></tr>`)
       .join("")}</tbody></table></div>`;
@@ -309,6 +448,7 @@ async function loadJotform(panel) {
       loadPage();
     };
   });
+  bindAutoSync();
   if ($("syncJotform")) {
     $("syncJotform").onclick = async () => {
       $("syncJotform").disabled = true;
@@ -325,6 +465,89 @@ async function loadJotform(panel) {
     };
     setTimeout(poll, 5000);
   }
+}
+
+function autoSyncCard(sync) {
+  if (!sync) return "";
+  const locked = can() ? "" : "disabled";
+  const last = sync.lastPullAt ? `Last checked ${String(sync.lastPullAt).slice(0, 16).replace("T", " ")} UTC.` : "Not checked since the server started.";
+  return `<section class="card-block"><h3>Automatic report sync</h3>
+    ${sync.available ? "" : '<p class="error">Automatic sync is off on this server. It needs the live server, a Jotform API key, and JOTFORM_SYNC_ENABLED=true.</p>'}
+    <label class="check"><input id="autoPush" type="checkbox" ${sync.push ? "checked" : ""} ${locked} /> Send new app reports to the GBTF Reports table in Jotform</label>
+    <p class="muted">Answers are sent through the Jotform API. Photos stay in the app, and Jotform does not run its own email notifications or integrations for these reports.</p>
+    <label class="check"><input id="autoPull" type="checkbox" ${sync.pull ? "checked" : ""} ${locked} /> Bring new Jotform reports into the database</label>
+    <p class="muted">${sync.webhook ? "Jotform notifies the server immediately, and the server also checks every 2 minutes." : "The server checks Jotform every 2 minutes."} ${escapeHtml(last)}</p>
+    <div class="actions sync-bar">${sync.available ? '<button id="runAutoSync">Sync reports now</button>' : ""}<span><strong>${sync.sent}</strong> sent to Jotform · <strong>${sync.pending}</strong> waiting · <strong>${sync.failed}</strong> failed</span></div>
+    ${sync.error ? `<p class="error">${escapeHtml(sync.error)}</p>` : ""}<p id="autoSyncMessage"></p></section>`;
+}
+
+function bindAutoSync() {
+  for (const [id, key] of [["autoPush", "push"], ["autoPull", "pull"]]) {
+    const box = $(id);
+    if (box) box.onchange = () => attempt(box, $("autoSyncMessage"), async () => {
+      try {
+        await api("/admin/data/jotform/auto-sync", { method: "PUT", body: JSON.stringify({ [key]: box.checked }) });
+        $("autoSyncMessage").textContent = "Saved.";
+      } catch (error) {
+        box.checked = !box.checked;
+        throw error;
+      }
+    });
+  }
+  const run = $("runAutoSync");
+  if (run) run.onclick = () => attempt(run, $("autoSyncMessage"), async () => {
+    run.textContent = "Syncing...";
+    try {
+      await api("/admin/data/jotform/auto-sync/run", { method: "POST", body: "{}" });
+    } finally {
+      run.textContent = "Sync reports now";
+    }
+    loadPage();
+  });
+}
+
+function slideshowCard(home) {
+  const show = home.slideshow || { effect: "slide", seconds: 4 };
+  return `<section class="card-block"><h3>Image slideshow</h3>
+    <p class="muted">Controls how featured images change on the home page and in posts.</p>
+    <div class="row">
+      <label>Effect <select id="slideEffect"><option value="slide" ${show.effect === "slide" ? "selected" : ""}>Slide</option><option value="fade" ${show.effect === "fade" ? "selected" : ""}>Fade</option></select></label>
+      <label>Seconds per image <input id="slideSeconds" type="number" min="2" max="30" value="${escapeHtml(show.seconds)}" /></label>
+    </div>
+    <div class="slide-preview" id="slidePreview"><div>Image 1</div><div>Image 2</div><div>Image 3</div></div>
+    <button id="saveSlideshow">Save slideshow</button> <span id="slideshowMessage"></span></section>`;
+}
+
+function bindSlideshow() {
+  const preview = $("slidePreview");
+  const slides = [...preview.children];
+  let index = 0;
+  let timer;
+  const seconds = () => Math.min(30, Math.max(2, Math.round(Number($("slideSeconds").value) || 4)));
+  const draw = () => {
+    preview.className = "slide-preview " + $("slideEffect").value;
+    slides.forEach((slide, at) => {
+      slide.classList.toggle("on", at === index);
+      slide.style.setProperty("--shift", `${(at - index) * 100}%`);
+    });
+  };
+  const start = () => {
+    clearInterval(timer);
+    draw();
+    timer = setInterval(() => {
+      if (!preview.isConnected) return clearInterval(timer);
+      index = (index + 1) % slides.length;
+      draw();
+    }, seconds() * 1000);
+  };
+  $("slideEffect").onchange = start;
+  $("slideSeconds").onchange = start;
+  start();
+  $("saveSlideshow").onclick = () => attempt($("saveSlideshow"), $("slideshowMessage"), async () => {
+    await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ slideshow: { effect: $("slideEffect").value, seconds: seconds() } }) });
+    $("slideSeconds").value = seconds();
+    $("slideshowMessage").textContent = "Saved. The app uses this the next time the home page loads.";
+  });
 }
 
 async function loadPage() {
@@ -633,7 +856,7 @@ async function loadModify(panel) {
     return;
   }
 
-  if (["publicHome", "publicContent", "languages", "translationSettings", "translationReview", "visibility", "integrations"].includes(state.page)) {
+  if (["publicHome", "slideshow", "publicContent", "languages", "translationSettings", "translationReview", "visibility", "integrations"].includes(state.page)) {
     await loadPublicAdmin(panel);
     return;
   }
@@ -742,6 +965,14 @@ function collectBlocks(page, blocks) {
 async function loadData(panel) {
   if (state.page === "overview") {
     const data = await api("/admin/data/overview");
+    if (data.limited) {
+      const area = data.level === "all" ? "Reports from all countries." : data.places.length ? `Reports from ${data.places.join(", ")}.` : "No country or region is assigned to your account yet. Ask the Super Admin to assign one.";
+      panel.innerHTML = `${pageHead("Data Overview", area)}
+        <div class="stats"><div class="stat"><strong>${data.reports}</strong>Reports</div><div class="stat"><strong>${data.pending}</strong>Waiting for review</div><div class="stat"><strong>${data.approved}</strong>Approved</div></div>
+        <h2>Latest reports</h2>
+        ${data.recentModified.map((item) => `<p>${escapeHtml(item.title)} · ${escapeHtml(String(item.at).slice(0, 10))}</p>`).join("") || "<p>No reports yet.</p>"}`;
+      return;
+    }
     panel.innerHTML = `${pageHead("Data Overview", "Live totals from the GBTF database.")}
       <div class="stats">
         <div class="stat"><strong>${data.users}</strong>Registered users</div>
@@ -757,12 +988,40 @@ async function loadData(panel) {
     return;
   }
 
+  if (state.page === "reportSettings") return loadReportSettings(panel);
+
+  if (state.page === "demo") {
+    const data = await api("/admin/demo");
+    panel.innerHTML = `${pageHead("Demo Accounts", "Let people explore the app as each role using sample data.")}
+      <section class="card-block">
+        <label class="check"><input id="demoEnabled" type="checkbox" ${data.enabled ? "checked" : ""} /> Show "Try a demo account" in the app</label>
+        <p class="muted">Demo accounts open with one tap and need no password. They only see sample records and public content. Nothing they do reaches real records, email, or Jotform, and they cannot open this portal.</p>
+        <div class="actions sync-bar"><button id="resetDemo" class="ghost">Reset sample data</button><span>${data.seededAt ? `Sample data created ${escapeHtml(String(data.seededAt).slice(0, 16).replace("T", " "))} UTC. It resets automatically after 24 hours.` : "Sample data is created the first time someone opens a demo account."}</span></div>
+        <p id="demoMessage"></p>
+      </section>
+      <div class="table-wrap compact"><table><thead><tr><th>Role</th><th>Sample user</th><th>Area</th><th>What they do</th></tr></thead><tbody>${data.accounts.map((item) => `<tr><td><strong>${escapeHtml(item.roleName)}</strong></td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.place)}</td><td>${escapeHtml(item.summary)}</td></tr>`).join("")}</tbody></table></div>`;
+    $("demoEnabled").onchange = () => attempt($("demoEnabled"), $("demoMessage"), async () => {
+      await api("/admin/demo", { method: "PUT", body: JSON.stringify({ enabled: $("demoEnabled").checked }) });
+      $("demoMessage").textContent = $("demoEnabled").checked ? "Demo accounts are on." : "Demo accounts are off.";
+    });
+    $("resetDemo").onclick = () => attempt($("resetDemo"), $("demoMessage"), async () => {
+      $("demoMessage").textContent = "Resetting...";
+      await api("/admin/demo/reset", { method: "POST", body: "{}" });
+      await loadPage();
+      if ($("demoMessage")) $("demoMessage").textContent = "Sample data was reset.";
+    });
+    return;
+  }
+
   if (state.page === "users") {
     const data = await api(`/admin/data/users?${queryString()}`);
-    panel.innerHTML = tableShell("User Management", "Registered GBTF accounts from the live database.", data.total, ["User ID", "Name", "Email", "Phone", "Country", "Role", "Status", "Date Registered", "Actions"], data.records.map((item) => `<tr>
-      <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.phone)}</td><td>${escapeHtml(item.country)}</td><td>${escapeHtml(item.role)}</td><td>${badge(item.status)}</td><td>${String(item.createdAt).slice(0, 10)}</td>
-      <td class="actions"><button data-view-user="${item.id}">View</button><button class="ghost" data-approve-user="${item.id}">Allow post approval</button><button class="ghost" data-share="${item.email}">Share</button><button class="danger" data-delete-user="${item.id}">Delete</button></td></tr>`), `<button id="exportBtn" class="ghost">Export</button>`);
+    panel.innerHTML = tableShell("User Management", "Registered GBTF accounts from the live database.", data.total, ["User ID", "Name", "Email", "Phone", "Country", "Region", "Role", "Status", "Date Registered", "Actions"], data.records.map((item) => `<tr>
+      <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.phone)}</td><td>${escapeHtml(item.country)}</td><td>${escapeHtml(item.region)}</td><td>${escapeHtml(item.role)}</td><td>${badge(item.status)}</td><td>${String(item.createdAt).slice(0, 10)}</td>
+      <td class="actions"><button data-view-user="${item.id}">View</button>${can("users.manage") ? `<button class="ghost" data-edit-user="${item.id}">Role and area</button>` : ""}<button class="ghost" data-approve-user="${item.id}">Allow post approval</button><button class="ghost" data-share="${item.email}">Share</button><button class="danger" data-delete-user="${item.id}">Delete</button></td></tr>`), `<button id="exportBtn" class="ghost">Export</button>`);
     bindTable(() => loadPage(), "/admin/data/users/export");
+    panel.querySelectorAll("[data-edit-user]").forEach((button) => {
+      button.onclick = () => editUser(data.records.find((item) => item.id === button.dataset.editUser)).catch((error) => alert(error.message));
+    });
     panel.querySelectorAll("[data-view-user]").forEach((button) => {
       button.onclick = async () => {
         const result = await api(`/admin/data/users/${button.dataset.viewUser}`);
@@ -846,12 +1105,15 @@ async function loadData(panel) {
     return;
   }
 
+  if (state.page === "reports" && window.reportTotals.tab !== "list") return window.reportTotals.open(panel);
+
   if (state.page === "reports" || state.page === "originalReports" || state.page === "translatedReports") {
     const data = await api(`/admin/data/reports?${queryString()}`);
     const title = state.page === "originalReports" ? "Original-language submissions" : state.page === "translatedReports" ? "Translated reports" : "Reports Management";
-    panel.innerHTML = tableShell(title, "Open a report to view the English translation or the original submission language.", data.total, ["Report ID", "Report Title", "Submitted By", "Country", "Language", "Translation", "Date Submitted", "Status", "Actions"], data.records.map((item) => `<tr>
-      <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${escapeHtml(item.originalLanguage || "en")}</td><td>${badge(item.translationStatus)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td>
-      <td class="actions"><button data-view-report="${item.id}">View</button><button data-pdf="/pdfs/reports/${item.id}">Download</button><button class="ghost" data-review="${item.id}">Approve</button><button class="danger" data-archive-report="${item.id}">Archive</button></td></tr>`), `<input id="languageFilter" placeholder="Language code" value="${escapeHtml(state.query.language || "")}" /><button id="exportBtn" class="ghost">Export</button>`);
+    panel.innerHTML = tableShell(title, "Open a report to read it, see the English translation, and review it.", data.total, ["Report ID", "Report Title", "Submitted By", "Country", "Language", "Translation", "Date Submitted", "Status", "Jotform", "Actions"], data.records.map((item) => `<tr>
+      <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${escapeHtml(item.originalLanguage || "en")}</td><td>${badge(item.translationStatus)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td><td>${escapeHtml(syncLabels[item.syncStatus] || "")}</td>
+      <td class="actions"><button data-view-report="${item.id}">${item.canReview ? "Review" : "View"}</button><button class="ghost" data-pdf="/pdfs/reports/${item.id}">Download</button>${item.canReview && item.status !== "APPROVED" ? `<button class="ghost" data-review="${item.id}">Approve</button>` : ""}${data.canArchive ? `<button class="danger" data-archive-report="${item.id}">Archive</button>` : ""}</td></tr>`), `<input id="languageFilter" placeholder="Language code" value="${escapeHtml(state.query.language || "")}" /><button id="exportBtn" class="ghost">Export</button>`);
+    if (state.page === "reports") window.reportTotals.addTabs(panel);
     bindTable(() => loadPage(), "/admin/data/reports/export");
     $("applyFilters").onclick = () => {
       state.query.search = $("search").value.trim();
@@ -864,21 +1126,17 @@ async function loadData(panel) {
     };
     panel.querySelectorAll("[data-view-report]").forEach((button) => {
       button.onclick = async () => {
-        const result = await api(`/admin/data/reports/${button.dataset.viewReport}`);
-        if (result.imported) {
-          const row = data.records.find((item) => item.id === button.dataset.viewReport);
-          showImported([row?.title, result.submittedBy].filter(Boolean).join(" · "), result.imported, result.submittedAt);
-          return;
+        const label = button.textContent;
+        button.disabled = true;
+        button.textContent = "Opening...";
+        try {
+          await showReport(button.dataset.viewReport, data.records.find((item) => item.id === button.dataset.viewReport), state.page === "originalReports");
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          button.disabled = false;
+          button.textContent = label;
         }
-        panel.insertAdjacentHTML("beforeend", `<article class="card-block"><p>Original language: <strong>${escapeHtml(result.originalLanguage)}</strong> · ${badge(result.translationStatus)}</p>
-          <div class="actions"><button id="viewEnglish">VIEW ENGLISH TRANSLATION</button><button class="ghost" id="viewOriginal">VIEW ORIGINAL LANGUAGE</button></div>
-          <pre id="reportView">${escapeHtml(JSON.stringify(result.english, null, 2))}</pre></article>`);
-        $("viewEnglish").onclick = () => {
-          $("reportView").textContent = JSON.stringify(result.english, null, 2);
-        };
-        $("viewOriginal").onclick = () => {
-          $("reportView").textContent = JSON.stringify(result.original, null, 2);
-        };
       };
     });
     panel.querySelectorAll("[data-pdf]").forEach((button) => {
@@ -886,7 +1144,7 @@ async function loadData(panel) {
     });
     panel.querySelectorAll("[data-review]").forEach((button) => {
       button.onclick = async () => {
-        await api(`/admin/reports/${button.dataset.review}`, { method: "PUT", body: JSON.stringify({ status: "APPROVED" }) });
+        await api(`/admin/reports/${button.dataset.review}`, { method: "PUT", body: JSON.stringify({ status: "APPROVED" }) }).catch((error) => alert(error.message));
         loadPage();
       };
     });
@@ -947,16 +1205,25 @@ async function loadData(panel) {
 }
 
 async function loadPublicAdmin(panel) {
+  if (state.page === "slideshow") {
+    const home = await api("/admin/i18n/home");
+    panel.innerHTML = `${pageHead("Image Slideshow Effect", "Choose whether images slide or fade.")}${slideshowCard(home)}`;
+    bindSlideshow();
+    return;
+  }
+
   if (state.page === "publicHome") {
     const home = await api("/admin/i18n/home");
     const sections = home.sections || [];
     panel.innerHTML = `${pageHead("Public Home Page Manager", "Choose which public sections appear, their order, and whether they are visible.")}
+      ${slideshowCard(home)}
       ${sections.map((section, index) => `<article class="card-block">
         <label>Title <input data-section-title="${index}" value="${escapeHtml(section.title)}" /></label>
         <label>Order <input data-section-order="${index}" type="number" value="${escapeHtml(section.sortOrder)}" /></label>
         <label><input data-section-visible="${index}" type="checkbox" ${section.visible ? "checked" : ""} /> Visible</label>
       </article>`).join("")}
       <button id="saveHome">Save home page</button>`;
+    bindSlideshow();
     $("saveHome").onclick = async () => {
       const next = sections.map((section, index) => ({
         ...section,
@@ -964,7 +1231,7 @@ async function loadPublicAdmin(panel) {
         sortOrder: Number(panel.querySelector(`[data-section-order="${index}"]`).value),
         visible: panel.querySelector(`[data-section-visible="${index}"]`).checked,
       }));
-      await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ ...home, sections: next }) });
+      await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ sections: next }) });
       loadPage();
     };
     return;
@@ -1024,8 +1291,9 @@ async function loadPublicAdmin(panel) {
     const stats = await api("/admin/i18n/translations");
     panel.innerHTML = `${pageHead("Translation Settings", "Control fallback language, automatic translation, review, usage, and estimated cost.")}
       <label>Fallback language <input id="fallbackLang" value="${escapeHtml(settings.fallback || "en")}" /></label>
-      <label><input id="autoTranslate" type="checkbox" ${settings.autoTranslate !== false ? "checked" : ""} /> Translate new publications automatically</label>
-      <label><input id="reviewBefore" type="checkbox" ${settings.reviewBeforePublish ? "checked" : ""} /> Review translations before publication</label>
+      <label><input id="autoTranslate" type="checkbox" ${settings.autoTranslate !== false ? "checked" : ""} /> Translate content automatically</label>
+      <label><input id="reviewBefore" type="checkbox" ${settings.reviewBeforePublish ? "checked" : ""} /> Hold translations of published content until they are reviewed</label>
+      <p class="muted">Translations are prepared in advance when content changes and every 30 minutes. App menus, reports, and notifications are always translated immediately.</p>
       <button id="saveTranslationSettings">Save settings</button>
       <div class="stats">
         <div class="stat"><strong>${stats.stats.usage.requests}</strong>Requests</div>
@@ -1033,7 +1301,15 @@ async function loadPublicAdmin(panel) {
         <div class="stat"><strong>${stats.stats.usage.failures}</strong>Failures</div>
         <div class="stat"><strong>${stats.stats.usage.estimatedCost}</strong>Estimated cost</div>
       </div>
-      <p>Provider: ${escapeHtml(stats.stats.usage.provider)} · Key configured: ${stats.stats.usage.keyConfigured ? "yes" : "no"}</p>`;
+      <p>Provider: ${escapeHtml(stats.stats.usage.provider)} · Key configured: ${stats.stats.usage.keyConfigured ? "yes" : "no"}</p>
+      ${stats.stats.usage.keyConfigured ? "" : '<p class="muted">The free translation service can slow down or refuse requests under heavy use. Add TRANSLATION_API_KEY (Google Cloud Translation) on the server for guaranteed capacity.</p>'}
+      <p><strong>${stats.stats.records.COMPLETE || 0}</strong> translations ready · <strong>${stats.stats.records.FAILED || 0}</strong> failed</p>
+      <div class="actions sync-bar"><button id="prepareTranslations" class="ghost" ${stats.sweep?.running ? "disabled" : ""}>${stats.sweep?.running ? "Preparing..." : "Prepare translations now"}</button><span id="prepareMessage">${stats.sweep?.finishedAt ? `Last prepared ${escapeHtml(String(stats.sweep.finishedAt).slice(0, 16).replace("T", " "))} UTC.` : ""}</span></div>
+      ${stats.sweep?.error ? `<p class="error">${escapeHtml(stats.sweep.error)}</p>` : ""}`;
+    $("prepareTranslations").onclick = () => attempt($("prepareTranslations"), $("prepareMessage"), async () => {
+      await api("/admin/i18n/translations/prepare", { method: "POST", body: "{}" });
+      $("prepareMessage").textContent = "Translations are being prepared in the background.";
+    });
     $("saveTranslationSettings").onclick = async () => {
       await api("/admin/i18n/settings", { method: "PUT", body: JSON.stringify({ fallback: $("fallbackLang").value.trim() || "en", autoTranslate: $("autoTranslate").checked, reviewBeforePublish: $("reviewBefore").checked, adminLanguage: "en" }) });
       loadPage();
@@ -1042,12 +1318,22 @@ async function loadPublicAdmin(panel) {
   }
 
   if (state.page === "translationReview") {
-    const data = await api("/admin/i18n/translations");
+    const filter = state.translationFilter || { kind: "", search: "", language: "" };
+    const data = await api(`/admin/i18n/translations?${new URLSearchParams(filter)}`);
     panel.innerHTML = `${pageHead("Translation Review Centre", "Review machine translations, correct them, and retry failed items. Original text is never overwritten.")}
-      ${data.records.map((record) => `<article class="card-block"><strong>${escapeHtml(record.entityType)}</strong> · ${escapeHtml(record.field)} · ${escapeHtml(record.sourceLang)} → ${escapeHtml(record.targetLang)} ${badge(record.status)}
+      <div class="toolbar"><input id="tSearch" placeholder="Search text" value="${escapeHtml(filter.search)}" />
+        <select id="tKind">${[["", "Published content"], ["ui", "App interface text"], ["failed", "Failed"]].map(([value, label]) => `<option value="${value}" ${filter.kind === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+        <select id="tLang"><option value="">All languages</option>${data.stats.languages.map((item) => `<option value="${escapeHtml(item.code)}" ${filter.language === item.code ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select>
+        <button id="tApply" class="ghost">Filter</button></div>
+      ${data.records.map((record) => `<article class="card-block"><strong>${escapeHtml(record.entityType)}</strong> · ${escapeHtml(record.field)} · ${escapeHtml(record.sourceLang)} → ${escapeHtml(record.targetLang)} ${badge(record.reviewed ? "REVIEWED" : record.status)}
         <p>Original: ${escapeHtml(record.sourceText)}</p>
         <textarea data-translation="${record.id}" rows="3">${escapeHtml(record.translatedText || "")}</textarea>
         <div class="actions"><button data-save-translation="${record.id}">Save correction</button><button class="ghost" data-retry-translation="${record.id}">Retry</button></div></article>`).join("") || "<p>No translations yet.</p>"}`;
+    $("tApply").onclick = $("tKind").onchange = $("tLang").onchange = () => {
+      state.translationFilter = { kind: $("tKind").value, search: $("tSearch").value.trim(), language: $("tLang").value };
+      loadPage();
+    };
+    $("tSearch").onkeydown = (event) => event.key === "Enter" && $("tApply").click();
     panel.querySelectorAll("[data-save-translation]").forEach((button) => {
       button.onclick = async () => {
         await api(`/admin/i18n/translations/${button.dataset.saveTranslation}`, { method: "PUT", body: JSON.stringify({ translatedText: panel.querySelector(`[data-translation="${button.dataset.saveTranslation}"]`).value, reviewed: true }) });
@@ -1056,7 +1342,7 @@ async function loadPublicAdmin(panel) {
     });
     panel.querySelectorAll("[data-retry-translation]").forEach((button) => {
       button.onclick = async () => {
-        await api(`/admin/i18n/translations/${button.dataset.retryTranslation}/retry`, { method: "POST", body: "{}" });
+        await api(`/admin/i18n/translations/${button.dataset.retryTranslation}/retry`, { method: "POST", body: "{}" }).catch((error) => alert(error.message));
         loadPage();
       };
     });
@@ -1092,7 +1378,7 @@ async function loadPublicAdmin(panel) {
       <label>Social links JSON <textarea id="socialJson" rows="6">${escapeHtml(JSON.stringify(home.social || [], null, 2))}</textarea></label>
       <button id="saveIntegrations">Save links</button>`;
     $("saveIntegrations").onclick = async () => {
-      await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ ...home, website: $("websiteUrl").value.trim(), social: JSON.parse($("socialJson").value || "[]") }) });
+      await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ website: $("websiteUrl").value.trim(), social: JSON.parse($("socialJson").value || "[]") }) });
       loadPage();
     };
   }

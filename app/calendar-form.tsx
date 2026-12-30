@@ -12,7 +12,7 @@ import { useLastFormInput } from "../src/hooks/useLastFormInput";
 import { api } from "../src/lib/api";
 import { useDetectedCountry } from "../src/lib/country";
 import { useAuthStore } from "../src/store/auth";
-import { useLocaleStore } from "../src/store/locale";
+import { useLocaleStore, useTranslationsReady } from "../src/store/locale";
 import { colors, spacing } from "../src/theme";
 
 const eventTypes = ["Training", "Graduation function", "Church dedication function", "Evangelism event", "Other"] as const;
@@ -22,6 +22,7 @@ export default function CalendarFormScreen() {
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const translate = useLocaleStore((state) => state.t);
+  const language = useLocaleStore((state) => state.language);
   const [events, setEvents] = useState<
     { id: string; title: string | null; eventType: string | null; startsAt: string | null; coordinatorName: string | null }[]
   >([]);
@@ -63,10 +64,11 @@ export default function CalendarFormScreen() {
   const refreshData = useCallback(() => {
     if (!token) return;
     return api
-      .events(token)
+      .events(token, language)
       .then((result) => setEvents(result.events))
       .catch(() => undefined);
-  }, [token, savedId]);
+  }, [token, savedId, language]);
+  useTranslationsReady(refreshData);
 
   useEffect(() => {
     refreshData();
@@ -198,19 +200,19 @@ export default function CalendarFormScreen() {
 }
 
 const styles = StyleSheet.create({
-  section: { fontSize: 18, fontWeight: "700", color: colors.text, marginTop: 8 },
+  section: { fontSize: 18, fontWeight: "600", color: colors.text, marginTop: 8 },
   error: { color: colors.danger },
   saved: { color: colors.text, fontSize: 16 },
-  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 14, alignItems: "center" },
+  buttonText: { color: colors.white, fontWeight: "600", fontSize: 16 },
   list: { gap: spacing.sm },
   event: {
     backgroundColor: colors.white,
-    borderRadius: 12,
+    borderRadius: 10,
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  eventTitle: { color: colors.text, fontWeight: "700" },
+  eventTitle: { color: colors.text, fontWeight: "600" },
   eventMeta: { color: colors.muted, marginTop: 4 },
 });

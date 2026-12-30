@@ -6,6 +6,8 @@ const copy: Record<string, Record<string, Copy>> = {
     "report.under_review": { title: "Report under review", body: "Your report is now under review." },
     "report.approved": { title: "Report approved", body: "Your report has been approved." },
     "report.rejected": { title: "Report rejected", body: "Your report was not approved. Open the GBTF App for details." },
+    "report.returned": { title: "Report returned for changes", body: "A reviewer returned your report for changes. Open the GBTF App to read the notes." },
+    "report.waiting": { title: "New report to review", body: "A new GBTF report is waiting for your review." },
     "travel.submitted": { title: "Travel request received", body: "Your travel fund request was received and stored in the GBTF database." },
     "travel.under_review": { title: "Travel request under review", body: "Your travel fund request is now under review." },
     "travel.approved": { title: "Travel request approved", body: "Your travel fund request has been approved." },
@@ -35,6 +37,8 @@ const copy: Record<string, Record<string, Copy>> = {
     "report.under_review": { title: "Rapport en cours d'examen", body: "Votre rapport est maintenant en cours d'examen." },
     "report.approved": { title: "Rapport approuvé", body: "Votre rapport a été approuvé." },
     "report.rejected": { title: "Rapport rejeté", body: "Votre rapport n'a pas été approuvé. Ouvrez l'application GBTF pour les détails." },
+    "report.returned": { title: "Rapport renvoyé pour correction", body: "Un réviseur a renvoyé votre rapport pour correction. Ouvrez l'application GBTF pour lire les remarques." },
+    "report.waiting": { title: "Nouveau rapport à examiner", body: "Un nouveau rapport GBTF attend votre examen." },
     "travel.submitted": { title: "Demande de voyage reçue", body: "Votre demande de fonds de voyage a été reçue et enregistrée dans la base de données GBTF." },
     "travel.under_review": { title: "Demande de voyage en cours d'examen", body: "Votre demande de fonds de voyage est maintenant en cours d'examen." },
     "travel.approved": { title: "Demande de voyage approuvée", body: "Votre demande de fonds de voyage a été approuvée." },
@@ -64,6 +68,8 @@ const copy: Record<string, Record<string, Copy>> = {
     "report.under_review": { title: "Ripoti inakaguliwa", body: "Ripoti yako sasa inakaguliwa." },
     "report.approved": { title: "Ripoti imeidhinishwa", body: "Ripoti yako imeidhinishwa." },
     "report.rejected": { title: "Ripoti imekataliwa", body: "Ripoti yako haikuidhinishwa. Fungua programu ya GBTF kwa maelezo." },
+    "report.returned": { title: "Ripoti imerudishwa kwa marekebisho", body: "Mkaguzi amerudisha ripoti yako kwa marekebisho. Fungua programu ya GBTF kusoma maoni." },
+    "report.waiting": { title: "Ripoti mpya ya kukagua", body: "Ripoti mpya ya GBTF inasubiri ukaguzi wako." },
     "travel.submitted": { title: "Ombi la safari limepokelewa", body: "Ombi lako la fedha za safari limepokelewa na kuhifadhiwa kwenye hifadhidata ya GBTF." },
     "travel.under_review": { title: "Ombi la safari linakaguliwa", body: "Ombi lako la fedha za safari sasa linakaguliwa." },
     "travel.approved": { title: "Ombi la safari limeidhinishwa", body: "Ombi lako la fedha za safari limeidhinishwa." },
@@ -93,6 +99,8 @@ const copy: Record<string, Record<string, Copy>> = {
     "report.under_review": { title: "Relatório em análise", body: "O seu relatório está agora em análise." },
     "report.approved": { title: "Relatório aprovado", body: "O seu relatório foi aprovado." },
     "report.rejected": { title: "Relatório rejeitado", body: "O seu relatório não foi aprovado. Abra a aplicação GBTF para ver os detalhes." },
+    "report.returned": { title: "Relatório devolvido para correção", body: "Um revisor devolveu o seu relatório para correção. Abra a aplicação GBTF para ler as notas." },
+    "report.waiting": { title: "Novo relatório para rever", body: "Um novo relatório GBTF aguarda a sua revisão." },
     "travel.submitted": { title: "Pedido de viagem recebido", body: "O seu pedido de fundos de viagem foi recebido e guardado na base de dados GBTF." },
     "travel.under_review": { title: "Pedido de viagem em análise", body: "O seu pedido de fundos de viagem está agora em análise." },
     "travel.approved": { title: "Pedido de viagem aprovado", body: "O seu pedido de fundos de viagem foi aprovado." },
@@ -122,6 +130,8 @@ const copy: Record<string, Record<string, Copy>> = {
     "report.under_review": { title: "التقرير قيد المراجعة", body: "تقريرك قيد المراجعة الآن." },
     "report.approved": { title: "تمت الموافقة على التقرير", body: "تمت الموافقة على تقريرك." },
     "report.rejected": { title: "رُفض التقرير", body: "لم تتم الموافقة على تقريرك. افتح تطبيق GBTF للتفاصيل." },
+    "report.returned": { title: "أُعيد التقرير للتعديل", body: "أعاد أحد المراجعين تقريرك للتعديل. افتح تطبيق GBTF لقراءة الملاحظات." },
+    "report.waiting": { title: "تقرير جديد للمراجعة", body: "تقرير GBTF جديد بانتظار مراجعتك." },
     "travel.submitted": { title: "تم استلام طلب السفر", body: "تم استلام طلب أموال السفر الخاص بك وحفظه في قاعدة بيانات GBTF." },
     "travel.under_review": { title: "طلب السفر قيد المراجعة", body: "طلب أموال السفر الخاص بك قيد المراجعة الآن." },
     "travel.approved": { title: "تمت الموافقة على طلب السفر", body: "تمت الموافقة على طلب أموال السفر الخاص بك." },
@@ -159,15 +169,41 @@ export function reviewCopyKey(kind: "report" | "travel", status: string) {
   const normalized = status.toLowerCase();
   if (normalized === "approved") return `${kind}.approved`;
   if (normalized === "rejected") return `${kind}.rejected`;
+  if (normalized === "returned" && kind === "report") return "report.returned";
   return `${kind}.under_review`;
 }
 
 const englishIndex = Object.entries(copy.en).map(([key, value]) => ({ key, title: value.title, body: value.body }));
 
+const templates = englishIndex
+  .filter((item) => item.body.includes("{"))
+  .map((item) => {
+    const names: string[] = [];
+    const source = item.body
+      .split(/(\{\w+\})/)
+      .map((part) => {
+        const name = /^\{(\w+)\}$/.exec(part)?.[1];
+        if (!name) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        names.push(name);
+        return "(.+?)";
+      })
+      .join("");
+    return { ...item, names, pattern: new RegExp(`^${source}$`, "s") };
+  });
+
+export function hasNotificationCopy(language: string, key: string) {
+  return Boolean(copy[language]?.[key]);
+}
+
 export function localizeStoredNotification(language: string, title: string, body: string) {
   if (language === "en") return { title, body };
   const exact = englishIndex.find((item) => item.title === title && item.body === body);
   if (exact) return notificationCopy(language, exact.key);
+  for (const template of templates) {
+    if (template.title !== title) continue;
+    const match = template.pattern.exec(body);
+    if (match) return notificationCopy(language, template.key, Object.fromEntries(template.names.map((name, index) => [name, match[index + 1]])));
+  }
   const pending = /^(.+) signed the GBTF Associate Agreement\./.exec(body);
   if (title === "Associate Agreement waiting for your signature" && pending) {
     return notificationCopy(language, "contract.pending", { name: pending[1] });
