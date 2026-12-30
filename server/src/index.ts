@@ -8,16 +8,18 @@ import { ensureCmsDefaults } from "./lib/cms.js";
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 if (config.nodeEnv === "production") {
-  const prismaBin = path.join(
-    serverRoot,
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "prisma.cmd" : "prisma",
-  );
-  execFileSync(prismaBin, ["migrate", "deploy"], {
-    cwd: serverRoot,
-    stdio: "inherit",
-  });
+  const prismaCli = path.join(serverRoot, "node_modules", "prisma", "build", "index.js");
+  try {
+    execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {
+      cwd: serverRoot,
+      encoding: "utf8",
+      env: process.env,
+    });
+  } catch (error) {
+    const failed = error as { stdout?: string; stderr?: string; message?: string };
+    console.error("Prisma migrate deploy failed", failed.stderr || failed.stdout || failed.message);
+    throw error;
+  }
 }
 
 const app = createApp();
