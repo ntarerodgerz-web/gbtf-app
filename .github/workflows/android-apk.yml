@@ -55,6 +55,12 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
 
+      - name: Raise Gradle memory for the release build
+        run: |
+          sed -i '/^org\.gradle\.jvmargs=/d' android/gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\n' >> android/gradle.properties
+          printf 'org.gradle.workers.max=2\n' >> android/gradle.properties
+
       - name: Restore signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

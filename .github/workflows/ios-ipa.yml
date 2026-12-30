@@ -39,6 +39,13 @@ jobs:
       - name: Generate native iOS project
         run: npx expo prebuild --platform ios --no-install
 
+      - name: Patch React Native CocoaPods copy path
+        run: |
+          PODSPEC=node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec
+          if [ -f "$PODSPEC" ]; then
+            sed -i.bak 's|\$XCFRAMEWORK_PATH/\.\.|$XCFRAMEWORK_PATH/.|g' "$PODSPEC"
+          fi
+
       - name: Install CocoaPods
         run: |
           cd ios
