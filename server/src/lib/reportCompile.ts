@@ -1,6 +1,7 @@
 import { Prisma, type ReportStatus, type ReportType } from "@prisma/client";
 import { z } from "zod";
 import { AppError } from "./errors.js";
+import { shapeFor } from "./worldMap.js";
 import { canonicalCountry, regionForArea, regionForCountry } from "./geography.js";
 import { answerText, jotformDate, jotformStatus, rawParts } from "./jotformAnswers.js";
 import { layouts } from "./jotformSync.js";
@@ -137,7 +138,7 @@ export function toEntry(row: Row, raw?: unknown, keepDeleted = false, fields?: s
   const area = clean(get("areaOfOperation")) || clean(get("continentalDivision"));
   let country = row.reportType === "CONTINENTAL_DIRECTOR" ? "" : canonicalCountry(row.country?.name ?? typedCountry);
   // Some leaders type their country into the city or province box.
-  if (withExtra && !country && row.reportType !== "CONTINENTAL_DIRECTOR") country = canonicalCountry(typedPlaces.find((place) => regionForCountry(place)));
+  if (withExtra && !country && row.reportType !== "CONTINENTAL_DIRECTOR") country = canonicalCountry(typedPlaces.find((place) => regionForCountry(place)) ?? typedPlaces.find((place) => shapeFor(place)));
   const region =
     row.reportType === "CONTINENTAL_DIRECTOR"
       ? area || "Africa"

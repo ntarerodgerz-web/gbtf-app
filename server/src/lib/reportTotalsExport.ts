@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import { cell, reportDate, safe } from "./reportExport.js";
 import { totalsFilename } from "./reportNames.js";
 import type { ReportSettings } from "./reportSettings.js";
+import { mapColor, worldMap } from "./worldMap.js";
 import { countingNote, type Totals, type TotalsKey } from "./reportTotals.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -67,39 +68,6 @@ export function totalsCsv(data: Totals, settings: ReportSettings, view: "summary
   const tail = [...(data.source === "combined" ? [[], [countingNote]] : []), ...(settings.headings.note ? [[], [settings.headings.note]] : [])];
   return `\ufeff${[...head, ...body, ...tail].map((line) => line.map(cell).join(",")).join("\r\n")}\r\n`;
 }
-
-type Shape = { n: string; c: string; b: [number, number, number, number]; d: string };
-let shapes: Shape[] | null = null;
-function worldMap() {
-  if (!shapes) {
-    const file = path.join(root, "admin", "world-map.json");
-    shapes = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Shape[]) : [];
-  }
-  return shapes;
-}
-
-// Frames the continents that hold most of the reports.
-function mapFrame(map: Shape[], counts: Map<string, number>, ratio: number) {
-  const weight = new Map<string, number>();
-  for (const shape of map) if (counts.has(shape.n)) weight.set(shape.c, (weight.get(shape.c) ?? 0) + counts.get(shape.n)!);
-  const all = [...weight.values()].reduce((sum, value) => sum + value, 0);
-  const shown = new Set([...weight].filter(([, value]) => value >= all * 0.1).map(([name]) => name));
-  if (!shown.size) shown.add("Africa");
-  const inside = map.filter((shape) => shown.has(shape.c) && shape.b[2] - shape.b[0] > 20 && shape.b[2] - shape.b[0] < 1200);
-  let [x0, y0, x1, y1] = [Math.min(...inside.map((s) => s.b[0])), Math.min(...inside.map((s) => s.b[1])), Math.max(...inside.map((s) => s.b[2])), Math.max(...inside.map((s) => s.b[3]))];
-  let w = (x1 - x0) * 1.08;
-  let h = (y1 - y0) * 1.08;
-  if (w / h < ratio) w = h * ratio;
-  else h = w / ratio;
-  [x0, y0] = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2];
-  return { x: x0, y: y0, w, h };
-}
-
-const mix = (share: number) => {
-  const from = [198, 232, 200];
-  const to = [16, 130, 40];
-  return `#${from.map((value, i) => Math.round(value + (to[i] - value) * share).toString(16).padStart(2, "0")).join("")}`;
-};
 
 function niceMax(value: number) {
   if (value <= 4) return 4;
@@ -212,7 +180,7 @@ export async function totalsPdf(data: Totals, settings: ReportSettings) {
   const half = width * 0.52;
   const lowH = bottom - y - 16;
   write(`Salvations and Baptisms by ${data.groupLabel.toLowerCase()}`, left, y, half, { size: 10, bold: true });
-  write("Map", left + half + 14, y, 200, { size: 10, bold: true });
+  write("Map: Salvations by country", left + half + 14, y, width - half - 14, { size: 10, bold: true });
   const rowH = 13;
   const fit = Math.max(1, Math.floor(lowH / rowH) - 1);
   const listed = data.table.slice(0, fit);
@@ -233,26 +201,43 @@ export async function totalsPdf(data: Totals, settings: ReportSettings) {
   }
 
   const map = worldMap();
-  const box = { x: left + half + 14, y: y + 16, w: width - half - 14, h: lowH };
+  const legendH = 34;
+  const box = { x: left + half + 14, y: y + 16, w: width - half - 14, h: lowH - legendH };
   if (map.length) {
-    const values = new Map(data.map.map((item) => [item.country, item.values.saved]));
-    const top = Math.max(1, ...values.values());
-    const frame = mapFrame(map, new Map(data.map.map((item) => [item.country, item.reports])), box.w / box.h);
-    const scale = box.w / frame.w;
+    const { savedBands, none, zero, views } = data.mapKey;
+    const values = new Map<string, number>();
+    for (const item of data.map) if (item.shape) values.set(item.shape, (values.get(item.shape) ?? 0) + item.values.saved);
+    const [x0, y0, x1, y1] = views.World;
+    const scale = Math.min(box.w / (x1 - x0), box.h / (y1 - y0));
     doc.save();
     doc.rect(box.x, box.y, box.w, box.h).fill("#FBFBFB");
     doc.rect(box.x, box.y, box.w, box.h).clip();
-    doc.translate(box.x, box.y).scale(scale).translate(-frame.x, -frame.y);
+    doc.translate(box.x + (box.w - (x1 - x0) * scale) / 2, box.y + (box.h - (y1 - y0) * scale) / 2).scale(scale).translate(-x0, -y0);
+    for (const shape of map) {
+      if (!shape.d) continue;
+      const value = values.get(shape.n);
+      doc.path(shape.d).lineWidth(0.25 / scale).fillAndStroke(value === undefined ? none : mapColor(value, savedBands), "#FFFFFF");
+    }
     for (const shape of map) {
       const value = values.get(shape.n);
-      doc.path(shape.d).lineWidth(0.4 / scale).fillAndStroke(value === undefined ? "#E6E6E6" : mix(0.15 + (0.85 * value) / top), "#FFFFFF");
+      if (value !== undefined && shape.b[2] - shape.b[0] < 60) doc.circle(shape.p[0], shape.p[1], 2 / scale).lineWidth(0.4 / scale).fillAndStroke(mapColor(value, savedBands), "#333333");
     }
     doc.restore();
     doc.lineWidth(0.6).rect(box.x, box.y, box.w, box.h).strokeColor("#CCCCCC").stroke();
-    doc.rect(box.x + 4, box.y + box.h - 18, 150, 14).fill("#FFFFFF");
-    write("Saved  0", box.x + 8, box.y + box.h - 14, 40, { size: 7 });
-    for (let i = 0; i < 10; i++) doc.rect(box.x + 42 + i * 7, box.y + box.h - 14, 7, 6).fill(mix(0.15 + (0.85 * i) / 9));
-    write(num(top), box.x + 114, box.y + box.h - 14, 38, { size: 7 });
+    const keys = [...savedBands.map((band) => [band.color, band.label]), [zero, "Reports, but 0 salvations"], [none, "No reports"]];
+    doc.font("Helvetica").fontSize(7);
+    let kx = box.x;
+    let ky = box.y + box.h + 6;
+    for (const [color, label] of keys) {
+      const w = doc.font("Helvetica").fontSize(7).widthOfString(safe(label)) + 18;
+      if (kx + w > box.x + box.w) {
+        kx = box.x;
+        ky += 11;
+      }
+      doc.lineWidth(0.4).rect(kx, ky, 7, 7).fillAndStroke(color, "#999999");
+      write(label, kx + 10, ky + 0.5, w, { size: 7, color: "#444444" });
+      kx += w;
+    }
   }
 
   const footer = [headings.footer, headings.showFooterDate ? date(new Date().toISOString()) : ""].filter(Boolean).join(" | ");

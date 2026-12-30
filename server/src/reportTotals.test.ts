@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mapBands, mapColor, mapColors, shapeFor } from "./lib/worldMap.js";
 import test from "node:test";
 import { defaultReportSettings, sourceKinds, type SourceKind } from "./lib/reportSettings.js";
 import { buildTotals, numberTest, tally, toTotalsRow, withoutOverlap, type TotalsRow } from "./lib/reportTotals.js";
@@ -65,4 +67,26 @@ test("number filters and continents", () => {
   const away = toTotalsRow({ ...base, emails: [], values: [1, 2], country: "Canada", region: "West Africa" });
   assert.deepEqual([away.continent, away.region], ["North America", ""]);
   assert.equal(toTotalsRow({ ...base, emails: [], values: [1, 2], country: "Kenya", region: "East & Central Africa" }).continent, "Africa");
+});
+
+test("every country in the list has a place on the map", () => {
+  const list = [...readFileSync(new URL("../../src/content/countries.ts", import.meta.url), "utf8").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(list.length > 200);
+  assert.deepEqual(list.filter((name) => name !== "Other" && !shapeFor(name)), []);
+});
+
+test("map colors split totals into ranges", () => {
+  assert.deepEqual(mapBands([0]), []);
+  assert.deepEqual(mapBands([1]).map((band) => band.label), ["1"]);
+  const bands = mapBands([4, 300, 6653]);
+  assert.equal(bands.length, 5);
+  assert.equal(bands[0].from, 1);
+  assert.equal(bands[4].to, 6653);
+  bands.slice(1).forEach((band, i) => assert.equal(band.from, bands[i].to + 1));
+  assert.equal(mapColor(0, bands), mapColors.zero);
+  const away = row("TRAINER_QUARTERLY", { country: "Argentina", start: day("2026-01-01"), end: day("2026-03-31"), values: { students: 9 } });
+  assert.deepEqual(buildTotals([...rows, away], {}, context).mapKey.elsewhere, ["Argentina"]);
+  const all = buildTotals([...rows, away], { period: "all" }, context);
+  assert.deepEqual(all.mapKey.elsewhere, []);
+  assert.equal(all.map.find((item) => item.country === "Argentina")!.color, mapColors.zero);
 });

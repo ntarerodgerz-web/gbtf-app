@@ -13,7 +13,7 @@
   chartSets.newTrainers = chartSets.totalTrainers;
   chartSets.newChurches = chartSets.totalChurches;
 
-  const ui = { tab: "summary", query: { columns: {} }, data: null, limit: 200, turn: 0, timer: 0, map: null, sortTable: null, root: null };
+  const ui = { tab: "summary", query: { period: "all", columns: {} }, view: "World", data: null, limit: 200, turn: 0, timer: 0, map: null, sortTable: null, root: null };
   const fmt = (n) => Number(n || 0).toLocaleString("en-US");
   const esc = (v) => escapeHtml(v);
   const $r = (sel) => ui.root.querySelector(sel);
@@ -221,20 +221,20 @@
         <label>Group by <select data-group>${d.options.groups.map((g) => option(g.value, g.label, g.value === d.group)).join("")}</select></label>
         <label>Show <select data-show>${d.metrics.map((m) => option(m.key, m.label, m.key === d.metric)).join("")}</select></label>
         <span class="muted">Click a total to chart it. Click a bar, row, or country to filter by it.</span>
-      </div>` + (!d.reports ? `<p class="rt-empty">No reports found for the selected filters.</p>` : `
+      </div>` + (!d.reports ? `<p class="rt-empty">No reports found for the selected filters.</p>${d.mapKey.elsewhere.length ? `<div class="rt-map" data-map></div>` : ""}` : `
       <section class="rt-chart"><h3>${esc(what)} by ${esc(by)}</h3>
         <div class="rt-legend">${set.map(([, c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")}</div>
         <div class="rt-plot"></div></section>
+      <section class="rt-mapbox"><h3>See the map <small>${esc(metric(d.metric).label)} by country</small></h3><div class="rt-map" data-map></div></section>
       <div class="rt-lower">
         <section><h3>${esc(what)} by ${esc(by)}: Viewed in the table</h3>
           <div class="rt-scroll"><table class="rt-mini"><thead><tr><th></th><th>${esc(d.groupLabel)}</th>${set.map(([, , l]) => `<th class="n">${esc(l)}</th>`).join("")}</tr></thead>
           <tbody>${d.table.map((r, i) => `<tr ${pick(r)}><td class="idx">${i + 1}</td><td>${esc(nameOf(r.label))}</td>${set.map(([k]) => `<td class="n">${fmt(r.values[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>
-        <section><h3>See the map <small>${esc(metric(d.metric).label)}</small></h3><div class="rt-map" data-map></div></section>
       </div>
       <section><h3>All totals by ${esc(by)}</h3><div class="rt-scroll tall" data-full></div></section>`);
     $r("[data-group]").onchange = (e) => { ui.query.group = e.target.value; reload(); };
     $r("[data-show]").onchange = (e) => { ui.query.metric = e.target.value; ui.sortTable = null; reload(); };
-    if (!d.reports) return;
+    if (!d.reports) { if ($r("[data-map]")) drawMap(); return; }
     $r(".rt-plot").innerHTML = chart(d.table, set);
     bindPicks(body);
     renderFull();
@@ -303,41 +303,86 @@
     bindPicks(box);
   }
 
-  const shade = (t) => `rgb(${[[198, 16], [232, 130], [200, 40]].map(([a, b]) => Math.round(a + (b - a) * t)).join(",")})`;
+  // ---------- map ----------
+
+  const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
 
   async function drawMap() {
     const box = $r("[data-map]");
     try {
-      ui.map ||= await (await fetch("./world-map.json")).json();
+      ui.map ||= await (await fetch("./world-map.json?v=2")).json();
     } catch {
       box.innerHTML = `<p class="muted">The map could not be loaded.</p>`;
       return;
     }
     if (!box.isConnected) return;
-    const d = ui.data, key = d.metric;
-    const by = new Map(d.map.map((m) => [m.country, m]));
-    const weight = {};
-    let all = 0;
-    for (const s of ui.map) if (by.has(s.n)) { weight[s.c] = (weight[s.c] || 0) + by.get(s.n).reports; all += by.get(s.n).reports; }
-    const shown = new Set(Object.keys(weight).filter((c) => weight[c] >= all * 0.1));
-    if (!shown.size) shown.add("Africa");
-    const inside = ui.map.filter((s) => shown.has(s.c) && s.b[2] - s.b[0] > 20 && s.b[2] - s.b[0] < 1200);
-    let x0 = Math.min(...inside.map((s) => s.b[0])), y0 = Math.min(...inside.map((s) => s.b[1])), x1 = Math.max(...inside.map((s) => s.b[2])), y1 = Math.max(...inside.map((s) => s.b[3]));
-    const ratio = 1.45;
-    let w = (x1 - x0) * 1.08, h = (y1 - y0) * 1.08;
-    if (w / h < ratio) w = h * ratio; else h = w / ratio;
-    x0 = (x0 + x1 - w) / 2; y0 = (y0 + y1 - h) / 2;
-    const top = Math.max(1, ...d.map.map((m) => m.values[key]));
+    const d = ui.data, key = d.metric, k = d.mapKey, label = metric(key).label;
+    const by = new Map();
+    for (const m of d.map) if (m.shape && (!by.has(m.shape) || m.values[key] > by.get(m.shape).values[key])) by.set(m.shape, m);
+    const shapes = new Map(ui.map.map((s) => [s.n, s]));
     const canPick = d.options.country.length > 0;
-    box.innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Map of ${esc(metric(key).label)} by country">${ui.map.map((s) => {
+    const chosen = d.selected.country && d.map.find((m) => m.country === d.selected.country);
+    const view = k.views[ui.view] ? ui.view : "World";
+
+    let [x0, y0, x1, y1] = k.views[view];
+    if (view !== "World") {
+      // Keep every reported country of that continent in view.
+      for (const [n] of by) {
+        const s = shapes.get(n);
+        if (s?.c !== view) continue;
+        x0 = Math.min(x0, s.p[0] - 40); y0 = Math.min(y0, s.p[1] - 40); x1 = Math.max(x1, s.p[0] + 40); y1 = Math.max(y1, s.p[1] + 40);
+      }
+      const ratio = 2;
+      let w = x1 - x0, h = y1 - y0;
+      if (w / h < ratio) w = h * ratio; else h = w / ratio;
+      [x0, y0, x1, y1] = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, (x0 + x1 + w) / 2, (y0 + y1 + h) / 2];
+    }
+    const w = x1 - x0, h = y1 - y0, unit = w / 1000;
+    const describe = (m) => `${m.country}: ${fmt(m.values[key])} ${label.toLowerCase()} · ${plural(m.reports, "report")}`;
+    const hint = canPick ? "Point at a country to see its figures. Click a colored country to filter by it." : "Point at a country to see its figures.";
+
+    const land = [], marks = [];
+    let dots = false;
+    for (const s of ui.map) {
       const m = by.get(s.n);
-      if (!m) return `<path d="${s.d}" fill="#e6e6e6"/>`;
-      const fill = shade(0.15 + (0.85 * m.values[key]) / top);
-      const tip = `<title>${esc(s.n)}: ${fmt(m.values[key])} ${esc(metric(key).label)}</title>`;
-      const small = s.b[2] - s.b[0] < w / 60;
-      return `<g ${canPick ? `data-country="${esc(s.n)}"` : ""}>${tip}<path d="${s.d}" fill="${fill}"/>${small ? `<circle cx="${(s.b[0] + s.b[2]) / 2}" cy="${(s.b[1] + s.b[3]) / 2}" r="${w / 90}" fill="${fill}"/>` : ""}</g>`;
-    }).join("")}</svg><div class="rt-scale">0 <i></i> ${fmt(top)}</div>`;
-    box.querySelectorAll("[data-country]").forEach((g) => (g.onclick = () => setFilter("country", d.selected.country === g.dataset.country ? "" : g.dataset.country)));
+      if (!m) {
+        if (s.d) land.push(`<path d="${s.d}" fill="${k.none}" data-tip="${esc(s.n)}: no reports"/>`);
+        continue;
+      }
+      const small = !s.d || Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]) < unit * 16;
+      if (small) dots = true;
+      marks.push(`<g data-tip="${esc(describe(m))}" ${canPick ? `data-country="${esc(m.country)}"` : ""} class="${chosen === m ? "on" : ""}">${s.d ? `<path d="${s.d}" fill="${m.color}"/>` : ""}${small ? `<circle cx="${s.p[0]}" cy="${s.p[1]}" r="${unit * 5}" fill="${m.color}"/>` : ""}</g>`);
+    }
+    const swatch = (color, text) => `<li><i style="background:${color}"></i>${esc(text)}</li>`;
+    const listed = [...d.map].sort((a, b) => b.values[key] - a.values[key] || b.reports - a.reports || a.country.localeCompare(b.country));
+    const lost = d.map.filter((m) => !m.shape).map((m) => m.country);
+    const others = k.elsewhere;
+    const when = d.period.id === "all" ? "all time" : d.period.label;
+
+    box.innerHTML = `
+      <div class="rt-views" role="group" aria-label="Map area">${Object.keys(k.views).map((v) => `<button class="${v === view ? "on" : ""}" data-view="${esc(v)}" aria-pressed="${v === view}">${esc(v)}</button>`).join("")}</div>
+      <div class="rt-canvas"><svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Map of ${esc(label)} by country">${land.join("")}${marks.join("")}</svg>
+        <div class="rt-tip" data-readout>${esc(hint)}</div></div>
+      <div class="rt-key">
+        <strong>What the colors mean</strong>
+        <span>${esc(label)} per country (${esc(when)}).${k.bands.length > 1 ? " Darker green means a higher number." : ""}</span>
+        <ul>${k.bands.map((b) => swatch(b.color, b.label)).join("")}${swatch(k.zero, `Has reports, but 0 ${label.toLowerCase()}`)}${swatch(k.none, "No reports")}${dots ? `<li><i class="dot"></i>A dot marks a small country</li>` : ""}</ul>
+      </div>
+      ${listed.length ? `<div class="rt-places"><strong>${fmt(listed.length)} ${listed.length === 1 ? "country" : "countries"} with reports</strong><div>${listed.map((m) => `<button data-country="${esc(m.country)}" title="${esc(describe(m))}" ${canPick ? "" : "disabled"} class="${chosen === m ? "on" : ""}"><i style="background:${m.color}"></i>${esc(m.country)} <b>${fmt(m.values[key])}</b></button>`).join("")}</div></div>` : d.reports ? `<p class="muted">No country is recorded for these reports.</p>` : ""}
+      ${lost.length ? `<p class="muted">Not shown on the map because the place was not recognized: ${esc(lost.join(", "))}.</p>` : ""}
+      ${others.length ? `<p class="rt-others">${fmt(others.length)}${listed.length ? " more" : ""} ${others.length === 1 ? "country has" : "countries have"} reports outside ${esc(d.period.label)}: ${esc(others.slice(0, 8).join(", "))}${others.length > 8 ? ` and ${fmt(others.length - 8)} more` : ""}. <button class="ghost" data-alltime>Show All-Time</button></p>` : ""}`;
+
+    const readout = box.querySelector("[data-readout]");
+    const svg = box.querySelector("svg");
+    svg.onmouseover = (e) => { const tip = e.target.closest("[data-tip]"); readout.textContent = tip ? tip.dataset.tip : hint; };
+    svg.onmouseleave = () => { readout.textContent = hint; };
+    box.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { ui.view = b.dataset.view; drawMap(); }));
+    box.querySelectorAll("[data-country]").forEach((g) => (g.onclick = () => {
+      const next = d.selected.country === g.dataset.country ? "" : g.dataset.country;
+      setFilter("country", next);
+    }));
+    const all = box.querySelector("[data-alltime]");
+    if (all) all.onclick = () => { delete ui.query.from; delete ui.query.to; setFilter("period", "all"); };
   }
 
   // ---------- sheet ----------

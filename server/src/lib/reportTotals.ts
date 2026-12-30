@@ -8,6 +8,7 @@ import { hasFullDataAccess, reportScope } from "./reportAccess.js";
 import { applyRules, availableSources, inPeriod, loadEntries, periodParts, periodRange, scopeWhere, type Entry } from "./reportCompile.js";
 import { reportSettings, snapshotMetrics, sourceKinds, sourceMetrics, type ReportSettings, type SourceKind } from "./reportSettings.js";
 import type { AccessClaims } from "./tokens.js";
+import { mapBands, mapColor, mapColors, mapViews, shapeFor } from "./worldMap.js";
 
 const DAY = 86_400_000;
 export const TOTALS_TITLE = "GBTF CHURCH PLANTING REPORT";
@@ -109,7 +110,7 @@ function continentOf(entry: Entry) {
     const area = (entry.extra?.area || entry.region).toLowerCase();
     return continentNames.find((name) => area.includes(name.toLowerCase())) ?? "Africa";
   }
-  const known = continentForCountry(entry.country);
+  const known = continentForCountry(entry.country) || shapeFor(entry.country)?.c;
   if (known) return known;
   return regionForArea(entry.region) ? "Africa" : "";
 }
@@ -401,6 +402,25 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
   if (group !== "quarter" && group !== "month" && metric !== "saved") table.sort((a, b) => (!a.label ? 1 : !b.label ? -1 : 0) || b.values[metric] - a.values[metric]);
 
   const byId = new Map(used.map((row, index) => [rows[index], row]));
+  const places = groupRows(used.filter((row) => row.country), "country");
+  const bands = mapBands(places.map((row) => row.values[metric]));
+  const savedBands = mapBands(places.map((row) => row.values.saved));
+  // Countries that only reported outside the chosen period.
+  const present = new Set(base.map((row) => keyOf(row.country)));
+  const passes = columnFilter(query);
+  const elsewhere =
+    chosenPeriod.kind === "all" || !narrow
+      ? []
+      : choices(
+          all.filter(
+            (row) =>
+              (status === "all" || row.status === "APPROVED") &&
+              (source === "combined" || row.type === source) &&
+              dimensions.every((dimension) => !selected[dimension] || keyOf(row[dimension]) === keyOf(selected[dimension])) &&
+              passes(row),
+          ),
+          "country",
+        ).filter((name) => !present.has(keyOf(name)));
   const filters = dimensions.map((dimension) => selected[dimension]).filter(Boolean);
   const subtitle = [chosenPeriod.kind === "all" ? "" : chosenPeriod.label, ...filters, source === "combined" ? "" : sources.kinds[source].label].filter(Boolean).join(" | ") || "All-Time Report";
 
@@ -420,7 +440,8 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
     reports: rows.length,
     skipped,
     table: table.map(({ order: _order, ...row }) => row),
-    map: groupRows(used.filter((row) => row.country), "country").map((row) => ({ country: row.label, reports: row.reports, values: row.values })),
+    map: places.map((row) => ({ country: row.label, reports: row.reports, values: row.values, shape: shapeFor(row.country)?.n ?? "", color: mapColor(row.values[metric], bands) })),
+    mapKey: { bands, savedBands, ...mapColors, views: mapViews, elsewhere },
     sheet: sortRows(rows, query).map((row) => ({
       id: row.id,
       date: dateText(row),

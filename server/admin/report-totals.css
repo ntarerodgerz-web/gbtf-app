@@ -47,7 +47,7 @@
 .rt-plot text.sm { font-size: 9.5px; }
 .rt-plot text:not([fill]) { fill: #333; }
 .rt [data-pick], .rt [data-open], .rt [data-country] { cursor: pointer; }
-.rt-lower { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+.rt-lower { display: grid; grid-template-columns: minmax(0, 720px); gap: 16px; }
 .rt-scroll { overflow: auto; max-height: 360px; border: 1px solid #ccc; }
 .rt-scroll.tall { max-height: 70vh; }
 .rt table { min-width: 0; font-size: 13px; }
@@ -75,12 +75,31 @@
 .rt-rows td { padding: 5px 6px; max-width: 150px; }
 .rt-rows td.nowrap { max-width: none; }
 .rt-more { text-align: center; margin-top: 10px; }
-.rt-map { position: relative; border: 1px solid #ccc; background: #fbfbfb; }
-.rt-map svg { display: block; width: 100%; height: auto; }
-.rt-map path, .rt-map circle { stroke: #fff; stroke-width: 0.6px; vector-effect: non-scaling-stroke; }
-.rt-map g[data-country]:hover path { stroke: #222; stroke-width: 1.5px; }
-.rt-scale { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.9); padding: 4px 8px; font-size: 12px; }
-.rt-scale i { width: 110px; height: 9px; background: linear-gradient(90deg, rgb(171, 217, 176), rgb(16, 130, 40)); }
+.rt-map { background: #fbfbfb; border: 1px solid #ccc; padding: 12px; }
+.rt-views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rt-views button { background: #fff; color: #444; border: 1px solid #ccc; padding: 5px 11px; font-size: 13px; font-weight: 400; }
+.rt-views button.on { background: #434343; border-color: #434343; color: #fff; }
+.rt-canvas { position: relative; }
+.rt-map svg { display: block; width: 100%; height: auto; max-height: 620px; }
+.rt-map path { stroke: #fff; stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.rt-map g path { stroke: #555; stroke-width: 0.5px; }
+.rt-map circle { stroke: #333; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.rt-map g:hover path, .rt-map g:hover circle, .rt-map g.on path, .rt-map g.on circle { stroke: #000; stroke-width: 2px; }
+.rt-tip { margin-top: 8px; padding: 7px 10px; background: #f0f0f0; font-size: 13px; color: #333; min-height: 18px; }
+.rt-key { margin-top: 12px; font-size: 13px; color: #555; }
+.rt-key strong, .rt-places strong { color: #222; margin-right: 8px; }
+.rt-key ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.rt-key li { display: flex; align-items: center; gap: 6px; color: #333; }
+.rt-key i, .rt-places i { display: inline-block; width: 16px; height: 14px; border: 1px solid rgba(0, 0, 0, 0.25); flex: none; }
+.rt-key i.dot { width: 10px; height: 10px; border-radius: 50%; border-color: #333; background: #bbb; }
+.rt-places { margin-top: 14px; font-size: 13px; }
+.rt-places div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rt-places button { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #333; border: 1px solid #d5d5d5; padding: 4px 8px; font-size: 12px; font-weight: 400; opacity: 1; }
+.rt-places button:disabled { cursor: default; }
+.rt-places button.on { border-color: #000; box-shadow: inset 0 0 0 1px #000; }
+.rt-places i { width: 11px; height: 11px; }
+.rt-others { margin: 14px 0 0; font-size: 13px; color: #555; }
+.rt-others button { padding: 4px 10px; font-size: 13px; margin-left: 6px; }
 .rt-empty { text-align: center; padding: 40px 10px; color: #777; }
 .rt-note { font-size: 12px; line-height: 1.5; }
 @media (min-width: 1700px) { .rt-filters { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
