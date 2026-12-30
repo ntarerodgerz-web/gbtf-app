@@ -27,6 +27,7 @@
       "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "GBTF uses photos for trainer records, reports, events, and signatures.",
         "NSLocationWhenInUseUsageDescription": "GBTF uses your location to fill in your country on forms."
       }
