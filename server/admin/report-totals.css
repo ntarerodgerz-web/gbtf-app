@@ -145,3 +145,12 @@
 @media (max-width: 700px) { .rs-col.tint { grid-template-columns: 1fr 64px; } .rs-col.tint label { grid-column: 1 / -1; } .rs-col.line { grid-template-columns: 1fr auto; margin: 0; } }
 .rs-download { color: var(--purple); font-weight: 650; font-size: 14px; overflow-wrap: anywhere; }
 .rs .rt-bar input { margin: 0; }
+
+.rt-metrics.compact { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin-top: 10px; }
+.rt-metrics.compact .rt-metric { background: #f7f7f8; color: #222; border: 1px solid #dddde0; border-top: 3px solid var(--c); border-radius: 4px; padding: 5px 3px 6px; gap: 2px; }
+.rt-metrics.compact .rt-metric span { color: #555; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
+.rt-metrics.compact .rt-metric strong { font-size: 16px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.rt-metrics.compact .rt-metric:hover { filter: none; background: #eeeef1; }
+.rt-metrics.compact .rt-metric.on { background: #fff; border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+.rs-sample .tiles.compact { gap: 4px; padding: 6px; }
+.rs-sample .tiles.compact span { background: #f7f7f8; color: #444; border: 1px solid #dddde0; border-top: 3px solid; border-radius: 3px; padding: 4px 3px; }

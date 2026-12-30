@@ -93,6 +93,8 @@
   const option = (value, label, on) => `<option value="${esc(value)}" ${on ? "selected" : ""}>${esc(label)}</option>`;
 
   function shell() {
+    ui.watch?.disconnect();
+    ui.watch = null;
     ui.root.innerHTML = `
       <div class="rt-bar">
         <input type="search" data-search placeholder="Search all reports" aria-label="Search all reports" value="${esc(ui.query.search || "")}" />
@@ -220,8 +222,17 @@
       const last = groups[groups.length - 1];
       if (m.pair && last && last[0].pair === m.pair) last.push(m); else groups.push([m]);
     }
-    $r("[data-metrics]").innerHTML = groups.map((g) => `<div class="rt-group ${g.length > 1 ? "pair" : ""}">${g.map((m) =>
+    const compact = l.cards === "compact";
+    const box = $r("[data-metrics]");
+    box.classList.toggle("compact", compact);
+    const card = (m) => `<button class="rt-metric ${m.key === d.metric && ui.tab === "summary" ? "on" : ""}" style="--c:${m.color}" data-metric="${m.key}" title="${ui.tab === "summary" ? `Show ${esc(m.label)} in the chart and map` : countCols.includes(m.key) ? `Only reports with ${esc(m.label)}` : esc(m.label)}"><span>${esc(m.label)}</span><strong>${fmt(d.totals[m.key])}</strong></button>`;
+    box.innerHTML = compact ? d.metrics.map(card).join("") : groups.map((g) => `<div class="rt-group ${g.length > 1 ? "pair" : ""}">${g.map((m) =>
       `<button class="rt-metric ${m.key === d.metric && ui.tab === "summary" ? "on" : ""}" style="background:${m.color};color:${m.ink}" data-metric="${m.key}" title="${ui.tab === "summary" ? `Show ${esc(m.label)} in the chart and map` : countCols.includes(m.key) ? `Only reports with ${esc(m.label)}` : esc(m.label)}"><span>${esc(m.label)}</span><strong>${fmt(d.totals[m.key])}</strong></button>`).join('<i aria-hidden="true">/</i>')}</div>`).join("");
+    fitCards();
+    if (!ui.watch) {
+      ui.watch = new ResizeObserver(fitCards);
+      ui.watch.observe(ui.root);
+    }
     ui.root.querySelectorAll("[data-metric]").forEach((b) => (b.onclick = () => {
       const key = b.dataset.metric;
       if (ui.tab === "summary") { ui.query.metric = key; ui.sortTable = null; reload(); }
@@ -234,6 +245,15 @@
     ui.root.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { delete ui.query.columns[b.dataset.chip]; syncInputs(); reload(); }));
     $r("[data-note]").textContent = [d.note, l.note].filter(Boolean).join("\n\n");
     if (ui.tab === "sheet") renderSheet(); else renderSummary();
+  }
+
+  // Spreads compact cards over even rows.
+  function fitCards() {
+    const box = ui.root?.querySelector(".rt-metrics.compact");
+    if (!box || !box.clientWidth) return;
+    const count = box.children.length;
+    const most = Math.max(1, Math.floor((box.clientWidth + 6) / 90));
+    box.style.gridTemplateColumns = `repeat(${Math.ceil(count / Math.ceil(count / most))}, minmax(0, 1fr))`;
   }
 
   const colName = (k) => (textCols.find(([c]) => c === k) || [])[1] || metric(k)?.label || k;

@@ -44,6 +44,7 @@ const required = (max = 80) => line(max).refine((value) => value.length > 0, "Th
 const fileWord = required(32).refine((value) => /[A-Za-z0-9]/.test(value.normalize("NFKD")), "Use at least one Latin letter or digit.");
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Choose a valid color.");
 const flag = z.boolean();
+const cards = z.enum(["compact", "classic"]);
 const int = (min: number, max: number) => z.number().int("Enter a whole number.").min(min, `Enter ${min} or more.`).max(max, `Enter ${max} or fewer.`);
 const note = z.string().trim().max(600, "Use 600 characters or fewer.");
 const record = <K extends string, V extends z.ZodType>(keys: readonly K[], value: V) =>
@@ -91,6 +92,7 @@ export const totalsSchema = z.object({
     filters: record(filterKeys, flag),
     showDates: flag,
     showMetrics: flag,
+    cards,
     showCount: flag,
     showHints: flag,
     showMapViews: flag,
@@ -111,6 +113,7 @@ export const totalsSchema = z.object({
     showDates: flag,
     showFilters: flag,
     showMetrics: flag,
+    cards,
     showChart: flag,
     showRanked: flag,
     showMap: flag,
@@ -167,6 +170,7 @@ export const defaultTotalsSettings: TotalsSettings = {
     filters: { continent: true, region: true, country: true, person: true, church: true, source: true, status: true },
     showDates: true,
     showMetrics: true,
+    cards: "compact",
     showCount: true,
     showHints: true,
     showMapViews: true,
@@ -187,6 +191,7 @@ export const defaultTotalsSettings: TotalsSettings = {
     showDates: true,
     showFilters: true,
     showMetrics: true,
+    cards: "compact",
     showChart: true,
     showRanked: true,
     showMap: true,

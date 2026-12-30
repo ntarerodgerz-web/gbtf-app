@@ -48,6 +48,7 @@
 
   // ---------- Totals Report ----------
   const sectionNames = { chart: "Chart", map: "Map", ranked: "Ranked table", full: "Full table of all totals" };
+  const cardStyles = [["compact", "Compact (small, light cards)"], ["classic", "Classic (large, solid colors)"]];
   const sizes = [["small", "Small"], ["medium", "Medium"], ["large", "Large"]];
   const ink = (hex) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -72,7 +73,7 @@
       <div class="top" ${paint(t.accent)}>${t.showLogo ? `<span ${paint(t.logoColor)}><img src="./logo.png" alt="" /></span>` : ""}<strong>${e(t.title)}</strong></div>
       <div class="sub">${e(t.allTime)}</div>
       <div class="bar" ${paint(t.filterColor)}><span ${paint(t.filterBoxColor)}>${e(t.labels.period)}</span><span ${paint(t.filterBoxColor)}>${e(t.groups.country)}</span><span ${paint(t.filterBoxColor)}>${e(t.labels.source)}</span></div>
-      <div class="tiles">${t.metrics.filter((m) => m.enabled).map((m) => `<span ${paint(m.color)}>${e(m.label)}</span>`).join("")}</div></div>`;
+      ${t.screen.cards === "compact" ? `<div class="tiles compact">${t.metrics.filter((m) => m.enabled).map((m) => `<span style="border-top-color:${e(m.color)}">${e(m.label)}</span>`).join("")}</div>` : `<div class="tiles">${t.metrics.filter((m) => m.enabled).map((m) => `<span ${paint(m.color)}>${e(m.label)}</span>`).join("")}</div>`}</div>`;
   }
   const sampleBox = () => `<div data-sample>${sample()}</div>`;
 
@@ -92,6 +93,9 @@
         text(t + "allTime", "Subtitle for all time", { max: 60, hint: "Shown when no period or filter is chosen." }),
         select(t + "font", "Font", [["sans", "Sans serif (Arial)"], ["serif", "Serif (Times)"]]),
         check(t + "showLogo", "Show the GBTF logo"),
+      )) + card("Totals cards", "", grid(
+        select(t + "screen.cards", "Card style on screen", cardStyles),
+        select(t + "pdf.cards", "Card style in the PDF", cardStyles),
       )) + card("Colors", "Text on a colored background turns dark or white automatically so it stays readable. Colors for each total are under Totals and labels.", grid(
         tint(t + "accent", "Title bar"),
         tint(t + "logoColor", "Behind the logo"),
@@ -158,6 +162,7 @@
         select(s + "group", "Group by", Object.entries(draft.totals.groups)),
         select(s + "metric", "Total in the chart and map", shownMetrics(now.metric)),
         select(s + "mapView", "Map area", mapAreas()),
+        select(s + "cards", "Totals card style", cardStyles),
       )) + card("Sections", "Choose which parts appear and in what order.", orderList(s + "sections", sectionNames) + grid(
         select(s + "chartSize", "Chart height", sizes),
         number(s + "chartBars", "Most groups in the chart", 5, 100),
@@ -181,6 +186,7 @@
       return card("Page", "", grid(
         select(p + "pageSize", "Page size", [["A4", "A4"], ["LETTER", "US Letter"], ["A3", "A3"]]),
         select(p + "orientation", "Orientation", [["landscape", "Landscape"], ["portrait", "Portrait"]]),
+        select(p + "cards", "Totals card style", cardStyles),
       )) + card("What to include", "", checks(
         check(p + "showDates", "Start and end dates"),
         check(p + "showFilters", "Filter bar"),

@@ -157,7 +157,26 @@ export async function totalsPdf(data: Totals, settings: ReportSettings) {
   }
 
   // Totals
-  if (pdf.showMetrics) {
+  if (pdf.showMetrics && pdf.cards === "compact") {
+    // Even rows of small cards, each with a strip in its own color.
+    const count = data.metrics.length;
+    const gap = 4;
+    const perRow = Math.ceil(count / Math.ceil(count / Math.max(1, Math.floor((width + gap) / 60))));
+    const cw = (width + gap) / perRow - gap;
+    const extra = data.metrics.some((item) => measure(item.label, 6.5) > cw - 6) ? 6 : 0;
+    const ch = 30 + extra;
+    y += 8;
+    data.metrics.forEach((item, i) => {
+      const x = left + (i % perRow) * (cw + gap);
+      const top = y + Math.floor(i / perRow) * (ch + gap);
+      const value = num(data.totals[item.key]);
+      doc.lineWidth(0.5).rect(x, top, cw, ch).fillAndStroke("#F7F7F8", "#DDDDE0");
+      doc.rect(x, top, cw, 2.5).fill(item.color);
+      write(item.label, x + 3, top + 6.5, cw - 6, { size: 6.5, color: "#555555", align: "center", lines: 2 });
+      write(value, x + 2, top + 16.5 + extra, cw - 4, { size: fitted(value, cw - 4, 10.5, 7), bold: true, align: "center" });
+    });
+    y += (ch + gap) * Math.ceil(count / perRow) - gap;
+  } else if (pdf.showMetrics) {
     const perRow = Math.ceil(data.metrics.length / Math.ceil(data.metrics.length / Math.max(1, Math.floor(width / 55))));
     const mw = width / perRow;
     data.metrics.forEach((item, i) => {
