@@ -90,7 +90,19 @@ const defaultMenus = {
   ],
 };
 
+let cmsReady: Promise<void> | null = null;
+
 export async function ensureCmsDefaults() {
+  if (!cmsReady) {
+    cmsReady = ensureCmsDefaultsUncached().catch((error) => {
+      cmsReady = null;
+      throw error;
+    });
+  }
+  return cmsReady;
+}
+
+async function ensureCmsDefaultsUncached() {
   await ensureLanguages();
   const theme = await prisma.systemSetting.findUnique({ where: { key: "app.theme" } });
   if (!theme) {
@@ -186,7 +198,7 @@ export async function publishDueContent() {
 async function localizeText(entityType: string, entityId: string, field: string, text: string | null | undefined, sourceLang: string, targetLang: string) {
   if (!text) return { text: text ?? "", original: text ?? "" };
   if (normalizeLanguage(sourceLang) === normalizeLanguage(targetLang)) return { text, original: text };
-  const result = await translateField({ entityType, entityId, field, text, sourceLang, targetLang });
+  const result = await translateField({ entityType, entityId, field, text, sourceLang, targetLang }, false);
   return { text: result.text, original: text };
 }
 

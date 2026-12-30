@@ -188,7 +188,7 @@ export async function translateField(input: {
   text: string;
   sourceLang: string;
   targetLang: string;
-}) {
+}, wait = true) {
   const sourceLang = normalizeLanguage(input.sourceLang);
   const targetLang = normalizeLanguage(input.targetLang);
   if (!input.text.trim() || sourceLang === targetLang) {
@@ -208,6 +208,10 @@ export async function translateField(input: {
   });
   if (cached?.status === "COMPLETE" && cached.sourceText === input.text && cached.translatedText) {
     return { text: polishTranslation(cached.translatedText, targetLang), status: "COMPLETE", original: input.text };
+  }
+  if (!wait) {
+    void translateField(input, true).catch(() => undefined);
+    return { text: input.text, status: "PENDING", original: input.text };
   }
   try {
     const translatedText = await translateText(input.text, sourceLang, targetLang);

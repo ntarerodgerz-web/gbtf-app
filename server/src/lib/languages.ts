@@ -32,7 +32,19 @@ export const defaultHomeSections = [
   { code: "member", title: "Member services", visible: true, sortOrder: 13 },
 ];
 
+let languagesReady: Promise<void> | null = null;
+
 export async function ensureLanguages() {
+  if (!languagesReady) {
+    languagesReady = ensureLanguagesUncached().catch((error) => {
+      languagesReady = null;
+      throw error;
+    });
+  }
+  return languagesReady;
+}
+
+async function ensureLanguagesUncached() {
   for (const language of defaultLanguages) {
     await prisma.appLanguage.upsert({
       where: { code: language.code },

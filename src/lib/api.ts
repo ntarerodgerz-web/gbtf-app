@@ -132,7 +132,7 @@ export const api = {
     return request<SessionUser>("/me", {}, token);
   },
   appConfig(token?: string, language = "en") {
-    return request<AppConfig>(`/catalog/app?lang=${encodeURIComponent(language)}`, {}, token);
+    return request<AppConfig>(`/catalog/app?lang=${encodeURIComponent(language)}`, {}, token, false, 30000);
   },
   languages() {
     return request<{ languages: { code: string; name: string; nativeName: string; rtl: boolean; enabled: boolean }[] }>("/public/languages");
@@ -165,7 +165,7 @@ export const api = {
       media: { id: string; title: string; originalTitle?: string; caption?: string | null; originalCaption?: string | null; mimeType: string; category?: string | null; publishedAt?: string | null; isDemo?: boolean }[];
       conversations: { id: string; title: string; originalTitle: string; body: string }[];
       links: { id: string; title: string; originalTitle?: string; url?: string | null; description?: string | null; originalDescription?: string | null; category: string; isDemo?: boolean }[];
-    }>(`/public/home?lang=${encodeURIComponent(language)}`, {}, token);
+    }>(`/public/home?lang=${encodeURIComponent(language)}`, {}, token, false, 30000);
   },
   publicPost(id: string, language: string) {
     return request<{

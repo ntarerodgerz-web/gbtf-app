@@ -34,7 +34,10 @@ function homeSectionFor(contentType: string) {
 
 async function localize(entityType: string, entityId: string, field: string, text: string | null | undefined, sourceLang: string, targetLang: string) {
   if (!text) return { text: text ?? "", original: text ?? "", status: "ORIGINAL" };
-  return translateField({ entityType, entityId, field, text, sourceLang, targetLang });
+  if (normalizeLanguage(sourceLang) === normalizeLanguage(targetLang)) {
+    return { text, original: text, status: "ORIGINAL" };
+  }
+  return translateField({ entityType, entityId, field, text, sourceLang, targetLang }, false);
 }
 
 publicRouter.post("/translate", async (req, res, next) => {
