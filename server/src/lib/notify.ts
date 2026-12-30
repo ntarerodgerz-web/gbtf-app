@@ -1,0 +1,110 @@
+import { prisma } from "./prisma.js";
+import { emailConfigured, sendNotificationEmail } from "./mail.js";
+import { sendExpoPush } from "./push.js";
+import { notificationCopy } from "./notifyCopy.js";
+import { normalizeLanguage } from "./languages.js";
+
+type NotifyInput = {
+  userId: string;
+  category: string;
+  copyKey: string;
+  vars?: Record<string, string>;
+  entityType?: string;
+  entityId?: string;
+};
+
+async function preferenceEnabled(userId: string, category: string) {
+  const pref = await prisma.notificationPreference.findUnique({
+    where: { userId_category: { userId, category } },
+  });
+  return pref?.enabled !== false;
+}
+
+async function logDelivery(notificationId: string, userId: string, channel: string, status: string, detail?: string | null) {
+  await prisma.notificationDelivery.create({
+    data: { notificationId, userId, channel, status, detail: detail ?? null },
+  });
+}
+
+export async function notifyUser(input: NotifyInput) {
+  const user = await prisma.user.findFirst({
+    where: { id: input.userId, deletedAt: null, status: "ACTIVE" },
+    include: { profile: true, devices: true },
+  });
+  if (!user) return null;
+
+  const language = normalizeLanguage(user.preferredLanguage || "en");
+  const original = notificationCopy("en", input.copyKey, input.vars);
+  const localized = notificationCopy(language, input.copyKey, input.vars);
+  const notification = await prisma.notification.create({
+    data: {
+      userId: user.id,
+      category: input.category,
+      title: original.title,
+      body: original.body,
+      language,
+      displayTitle: localized.title,
+      displayBody: localized.body,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      emailStatus: "PENDING",
+      pushStatus: "PENDING",
+    },
+  });
+  await logDelivery(notification.id, user.id, "IN_APP", "SENT");
+
+  const emailAllowed = (await preferenceEnabled(user.id, "email")) && (await preferenceEnabled(user.id, input.category));
+  let emailStatus = "SKIPPED";
+  if (!emailAllowed) {
+    emailStatus = "SKIPPED";
+    await logDelivery(notification.id, user.id, "EMAIL", "SKIPPED", "Email notifications are turned off.");
+  } else if (!emailConfigured()) {
+    emailStatus = "SKIPPED";
+    await logDelivery(notification.id, user.id, "EMAIL", "SKIPPED", "SMTP is not configured.");
+  } else {
+    const name = user.profile ? `${user.profile.firstName} ${user.profile.lastName}`.trim() : null;
+    const result = await sendNotificationEmail({
+      to: user.email,
+      name,
+      title: localized.title,
+      body: localized.body,
+      language,
+    });
+    emailStatus = result.status;
+    await logDelivery(notification.id, user.id, "EMAIL", result.status, result.detail);
+  }
+
+  const pushAllowed = (await preferenceEnabled(user.id, "push")) && (await preferenceEnabled(user.id, input.category));
+  const tokens = [...new Set(user.devices.map((device) => device.pushToken).filter((token): token is string => Boolean(token)))];
+  let pushStatus = "SKIPPED";
+  if (!pushAllowed) {
+    await logDelivery(notification.id, user.id, "PUSH", "SKIPPED", "Push notifications are turned off.");
+  } else if (!tokens.length) {
+    await logDelivery(notification.id, user.id, "PUSH", "SKIPPED", "No registered push device.");
+  } else {
+    const results = await Promise.all(
+      tokens.map((token) =>
+        sendExpoPush({
+          token,
+          title: localized.title,
+          body: localized.body,
+          data: { notificationId: notification.id, category: input.category },
+        }),
+      ),
+    );
+    pushStatus = results.some((item) => item.status === "SENT") ? "SENT" : results.some((item) => item.status === "FAILED") ? "FAILED" : "SKIPPED";
+    await Promise.all(results.map((item) => logDelivery(notification.id, user.id, "PUSH", item.status, item.detail)));
+  }
+
+  return prisma.notification.update({
+    where: { id: notification.id },
+    data: { emailStatus, pushStatus },
+  });
+}
+
+export async function notifyUsers(userIds: string[], input: Omit<NotifyInput, "userId">) {
+  const unique = [...new Set(userIds)];
+  for (const userId of unique) {
+    await notifyUser({ ...input, userId }).catch(() => undefined);
+  }
+}

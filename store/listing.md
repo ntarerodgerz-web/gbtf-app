@@ -5,7 +5,8 @@ App name (30 chars max): GBTF App
 Category: Education
 Price: Free
 Privacy policy: https://ntarerodgerz-web.github.io/gbtf-app/privacy.html
-Website: https://app.jotform.com/242156829331558
+Terms of use: https://ntarerodgerz-web.github.io/gbtf-app/terms.html
+Website: https://gbtfinafrica.com
 Support email: ntarerodgerz@gmail.com
 
 ## Short description (80 characters max)

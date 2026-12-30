@@ -2,33 +2,69 @@
   "expo": {
     "name": "GBTF App",
     "slug": "gbtf-app",
+    "scheme": "gbtf",
     "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FFFFFF",
+    "backgroundColor": "#9111FF",
     "androidStatusBar": {
-      "backgroundColor": "#FFFFFF",
+      "backgroundColor": "#9111FF",
       "translucent": false,
-      "barStyle": "dark-content"
+      "barStyle": "light-content"
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#9111FF",
+      "barStyle": "light-content"
     },
     "splash": {
-      "image": "./assets/icon.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#7B2DAD"
+      "backgroundColor": "#9111FF"
     },
     "android": {
       "package": "com.gbtf.app",
       "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#9111FF"
       },
       "permissions": [
-        "INTERNET"
+        "INTERNET",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
       ]
     },
-    "plugins": [],
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#9111FF",
+          "defaultChannel": "gbtf-updates"
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GBTF uses photos for trainer records, reports, events, and signatures."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "GBTF uses your location to fill in your country on forms."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
     "extra": {
       "eas": {
         "projectId": "6df60bb0-a748-479e-bdbb-fb6ffd077172"

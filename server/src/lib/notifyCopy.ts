@@ -1,0 +1,171 @@
+type Copy = { title: string; body: string };
+
+const copy: Record<string, Record<string, Copy>> = {
+  en: {
+    "report.submitted": { title: "Report received", body: "Your GBTF report was received and stored in the GBTF database." },
+    "report.under_review": { title: "Report under review", body: "Your report is now under review." },
+    "report.approved": { title: "Report approved", body: "Your report has been approved." },
+    "report.rejected": { title: "Report rejected", body: "Your report was not approved. Open the GBTF App for details." },
+    "travel.submitted": { title: "Travel request received", body: "Your travel fund request was received and stored in the GBTF database." },
+    "travel.under_review": { title: "Travel request under review", body: "Your travel fund request is now under review." },
+    "travel.approved": { title: "Travel request approved", body: "Your travel fund request has been approved." },
+    "travel.rejected": { title: "Travel request rejected", body: "Your travel fund request was not approved. Open the GBTF App for details." },
+    "contract.pending": {
+      title: "Associate Agreement waiting for your signature",
+      body: "{name} signed the GBTF Associate Agreement. Open the pending contract and add the authorized representative details, signature, and date.",
+    },
+    "contract.signed": {
+      title: "Associate Agreement signed",
+      body: "Your signature is saved. The authorized GBTF representative has been notified and must sign before this agreement is complete.",
+    },
+    "contract.complete": {
+      title: "Associate Agreement complete",
+      body: "{name} signed as the authorized GBTF representative. Your Associate Agreement is now complete.",
+    },
+    "faith.accepted": { title: "Statement of Faith received", body: "Your Statement of Faith acceptance is stored in the GBTF database." },
+    "post.submitted": { title: "Public post waiting for approval", body: "{title} was submitted and is waiting for Super Admin approval." },
+    "post.approved": { title: "Public post approved", body: "{title} was approved and is now visible on the GBTF home page." },
+    "post.rejected": { title: "Public post not approved", body: "{title} was not approved. Open the GBTF App for details." },
+  },
+  fr: {
+    "report.submitted": { title: "Rapport reçu", body: "Votre rapport GBTF a été reçu et enregistré dans la base de données GBTF." },
+    "report.under_review": { title: "Rapport en cours d'examen", body: "Votre rapport est maintenant en cours d'examen." },
+    "report.approved": { title: "Rapport approuvé", body: "Votre rapport a été approuvé." },
+    "report.rejected": { title: "Rapport rejeté", body: "Votre rapport n'a pas été approuvé. Ouvrez l'application GBTF pour les détails." },
+    "travel.submitted": { title: "Demande de voyage reçue", body: "Votre demande de fonds de voyage a été reçue et enregistrée dans la base de données GBTF." },
+    "travel.under_review": { title: "Demande de voyage en cours d'examen", body: "Votre demande de fonds de voyage est maintenant en cours d'examen." },
+    "travel.approved": { title: "Demande de voyage approuvée", body: "Votre demande de fonds de voyage a été approuvée." },
+    "travel.rejected": { title: "Demande de voyage rejetée", body: "Votre demande de fonds de voyage n'a pas été approuvée. Ouvrez l'application GBTF pour les détails." },
+    "contract.pending": {
+      title: "Accord d'associé en attente de votre signature",
+      body: "{name} a signé l'accord d'associé GBTF. Ouvrez le contrat en attente et ajoutez les informations, la signature et la date du représentant autorisé.",
+    },
+    "contract.signed": {
+      title: "Accord d'associé signé",
+      body: "Votre signature est enregistrée. Le représentant GBTF autorisé a été informé et doit signer avant que cet accord soit complet.",
+    },
+    "contract.complete": {
+      title: "Accord d'associé terminé",
+      body: "{name} a signé en tant que représentant GBTF autorisé. Votre accord d'associé est maintenant complet.",
+    },
+    "faith.accepted": { title: "Déclaration de foi reçue", body: "Votre acceptation de la déclaration de foi est enregistrée dans la base de données GBTF." },
+    "post.submitted": { title: "Publication publique en attente d'approbation", body: "{title} a été soumise et attend l'approbation du Super Admin." },
+    "post.approved": { title: "Publication publique approuvée", body: "{title} a été approuvée et est maintenant visible sur la page d'accueil GBTF." },
+    "post.rejected": { title: "Publication publique non approuvée", body: "{title} n'a pas été approuvée. Ouvrez l'application GBTF pour les détails." },
+  },
+  sw: {
+    "report.submitted": { title: "Ripoti imepokelewa", body: "Ripoti yako ya GBTF imepokelewa na kuhifadhiwa kwenye hifadhidata ya GBTF." },
+    "report.under_review": { title: "Ripoti inakaguliwa", body: "Ripoti yako sasa inakaguliwa." },
+    "report.approved": { title: "Ripoti imeidhinishwa", body: "Ripoti yako imeidhinishwa." },
+    "report.rejected": { title: "Ripoti imekataliwa", body: "Ripoti yako haikuidhinishwa. Fungua programu ya GBTF kwa maelezo." },
+    "travel.submitted": { title: "Ombi la safari limepokelewa", body: "Ombi lako la fedha za safari limepokelewa na kuhifadhiwa kwenye hifadhidata ya GBTF." },
+    "travel.under_review": { title: "Ombi la safari linakaguliwa", body: "Ombi lako la fedha za safari sasa linakaguliwa." },
+    "travel.approved": { title: "Ombi la safari limeidhinishwa", body: "Ombi lako la fedha za safari limeidhinishwa." },
+    "travel.rejected": { title: "Ombi la safari limekataliwa", body: "Ombi lako la fedha za safari halikuidhinishwa. Fungua programu ya GBTF kwa maelezo." },
+    "contract.pending": {
+      title: "Makubaliano ya mshirika yanasubiri saini yako",
+      body: "{name} amesaini makubaliano ya mshirika wa GBTF. Fungua mkataba unaosubiri na uongeze maelezo, saini na tarehe ya mwawakilishi aliyeidhinishwa.",
+    },
+    "contract.signed": {
+      title: "Makubaliano ya mshirika yamesainiwa",
+      body: "Saini yako imehifadhiwa. Mwawakilishi aliyeidhinishwa wa GBTF amearifiwa na lazima asaini kabla ya makubaliano haya kukamilika.",
+    },
+    "contract.complete": {
+      title: "Makubaliano ya mshirika yamekamilika",
+      body: "{name} amesaini kama mwawakilishi aliyeidhinishwa wa GBTF. Makubaliano yako ya mshirika yamekamilika.",
+    },
+    "faith.accepted": { title: "Tamko la imani limepokelewa", body: "Ukubali wako wa tamko la imani umehifadhiwa kwenye hifadhidata ya GBTF." },
+    "post.submitted": { title: "Chapisho la umma linasubiri idhini", body: "{title} limetumwa na linasubiri idhini ya Super Admin." },
+    "post.approved": { title: "Chapisho la umma limeidhinishwa", body: "{title} limeidhinishwa na sasa linaonekana kwenye ukurasa wa mwanzo wa GBTF." },
+    "post.rejected": { title: "Chapisho la umma halikuidhinishwa", body: "{title} halikuidhinishwa. Fungua programu ya GBTF kwa maelezo." },
+  },
+  pt: {
+    "report.submitted": { title: "Relatório recebido", body: "O seu relatório GBTF foi recebido e guardado na base de dados GBTF." },
+    "report.under_review": { title: "Relatório em análise", body: "O seu relatório está agora em análise." },
+    "report.approved": { title: "Relatório aprovado", body: "O seu relatório foi aprovado." },
+    "report.rejected": { title: "Relatório rejeitado", body: "O seu relatório não foi aprovado. Abra a aplicação GBTF para ver os detalhes." },
+    "travel.submitted": { title: "Pedido de viagem recebido", body: "O seu pedido de fundos de viagem foi recebido e guardado na base de dados GBTF." },
+    "travel.under_review": { title: "Pedido de viagem em análise", body: "O seu pedido de fundos de viagem está agora em análise." },
+    "travel.approved": { title: "Pedido de viagem aprovado", body: "O seu pedido de fundos de viagem foi aprovado." },
+    "travel.rejected": { title: "Pedido de viagem rejeitado", body: "O seu pedido de fundos de viagem não foi aprovado. Abra a aplicação GBTF para ver os detalhes." },
+    "contract.pending": {
+      title: "Acordo de associado à espera da sua assinatura",
+      body: "{name} assinou o acordo de associado GBTF. Abra o contrato pendente e adicione os dados, a assinatura e a data do representante autorizado.",
+    },
+    "contract.signed": {
+      title: "Acordo de associado assinado",
+      body: "A sua assinatura foi guardada. O representante GBTF autorizado foi notificado e deve assinar antes de este acordo ficar completo.",
+    },
+    "contract.complete": {
+      title: "Acordo de associado concluído",
+      body: "{name} assinou como representante GBTF autorizado. O seu acordo de associado está agora completo.",
+    },
+    "faith.accepted": { title: "Declaração de fé recebida", body: "A sua aceitação da declaração de fé está guardada na base de dados GBTF." },
+    "post.submitted": { title: "Publicação pública à espera de aprovação", body: "{title} foi enviada e está à espera da aprovação do Super Admin." },
+    "post.approved": { title: "Publicação pública aprovada", body: "{title} foi aprovada e já está visível na página inicial da GBTF." },
+    "post.rejected": { title: "Publicação pública não aprovada", body: "{title} não foi aprovada. Abra a aplicação GBTF para ver os detalhes." },
+  },
+  ar: {
+    "report.submitted": { title: "تم استلام التقرير", body: "تم استلام تقرير GBTF الخاص بك وحفظه في قاعدة بيانات GBTF." },
+    "report.under_review": { title: "التقرير قيد المراجعة", body: "تقريرك قيد المراجعة الآن." },
+    "report.approved": { title: "تمت الموافقة على التقرير", body: "تمت الموافقة على تقريرك." },
+    "report.rejected": { title: "رُفض التقرير", body: "لم تتم الموافقة على تقريرك. افتح تطبيق GBTF للتفاصيل." },
+    "travel.submitted": { title: "تم استلام طلب السفر", body: "تم استلام طلب أموال السفر الخاص بك وحفظه في قاعدة بيانات GBTF." },
+    "travel.under_review": { title: "طلب السفر قيد المراجعة", body: "طلب أموال السفر الخاص بك قيد المراجعة الآن." },
+    "travel.approved": { title: "تمت الموافقة على طلب السفر", body: "تمت الموافقة على طلب أموال السفر الخاص بك." },
+    "travel.rejected": { title: "رُفض طلب السفر", body: "لم تتم الموافقة على طلب أموال السفر. افتح تطبيق GBTF للتفاصيل." },
+    "contract.pending": {
+      title: "اتفاقية الشريك بانتظار توقيعك",
+      body: "وقّع {name} اتفاقية شريك GBTF. افتح العقد المعلق وأضف بيانات الممثل المخوّل وتوقيعه وتاريخه.",
+    },
+    "contract.signed": {
+      title: "تم توقيع اتفاقية الشريك",
+      body: "تم حفظ توقيعك. تم إبلاغ ممثل GBTF المخوّل ويجب أن يوقّع قبل اكتمال هذا الاتفاق.",
+    },
+    "contract.complete": {
+      title: "اتفاقية الشريك مكتملة",
+      body: "وقّع {name} بصفته ممثل GBTF المخوّل. اتفاقية الشريك الخاصة بك مكتملة الآن.",
+    },
+    "faith.accepted": { title: "تم استلام بيان الإيمان", body: "تم حفظ قبولك لبيان الإيمان في قاعدة بيانات GBTF." },
+    "post.submitted": { title: "منشور عام بانتظار الموافقة", body: "تم إرسال {title} وهو بانتظار موافقة المشرف الأعلى." },
+    "post.approved": { title: "تمت الموافقة على المنشور العام", body: "تمت الموافقة على {title} وهو ظاهر الآن في الصفحة الرئيسية لـ GBTF." },
+    "post.rejected": { title: "لم تتم الموافقة على المنشور العام", body: "لم تتم الموافقة على {title}. افتح تطبيق GBTF للتفاصيل." },
+  },
+};
+
+export function notificationCopy(language: string, key: string, vars: Record<string, string> = {}) {
+  const pack = copy[language] ?? copy.en;
+  const item = pack[key] ?? copy.en[key] ?? { title: key, body: key };
+  const fill = (value: string) => value.replace(/\{(\w+)\}/g, (_, name: string) => vars[name] ?? "");
+  return { title: fill(item.title), body: fill(item.body) };
+}
+
+export function reviewCopyKey(kind: "report" | "travel", status: string) {
+  const normalized = status.toLowerCase();
+  if (normalized === "approved") return `${kind}.approved`;
+  if (normalized === "rejected") return `${kind}.rejected`;
+  return `${kind}.under_review`;
+}
+
+const englishIndex = Object.entries(copy.en).map(([key, value]) => ({ key, title: value.title, body: value.body }));
+
+export function localizeStoredNotification(language: string, title: string, body: string) {
+  if (language === "en") return { title, body };
+  const exact = englishIndex.find((item) => item.title === title && item.body === body);
+  if (exact) return notificationCopy(language, exact.key);
+  const pending = /^(.+) signed the GBTF Associate Agreement\./.exec(body);
+  if (title === "Associate Agreement waiting for your signature" && pending) {
+    return notificationCopy(language, "contract.pending", { name: pending[1] });
+  }
+  const complete = /^(.+) signed as the authorized GBTF representative\./.exec(body);
+  if (title === "Associate Agreement complete" && complete) {
+    return notificationCopy(language, "contract.complete", { name: complete[1] });
+  }
+  const report = /^Your report is now (.+)\.$/.exec(body);
+  if (report) return notificationCopy(language, reviewCopyKey("report", report[1].replaceAll(" ", "_").toUpperCase()));
+  const travel = /^Your travel fund request is now (.+)\.$/.exec(body);
+  if (travel) return notificationCopy(language, reviewCopyKey("travel", travel[1].replaceAll(" ", "_").toUpperCase()));
+  const byTitle = englishIndex.find((item) => item.title === title);
+  if (byTitle) return { title: notificationCopy(language, byTitle.key).title, body };
+  return { title, body };
+}

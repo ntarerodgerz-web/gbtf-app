@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    container_name: gbtf-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gbtf
+      POSTGRES_PASSWORD: gbtf_dev_password
+      POSTGRES_DB: gbtf
+    ports:
+      - "5432:5432"
+    volumes:
+      - gbtf_pgdata:/var/lib/postgresql/data
+
+volumes:
+  gbtf_pgdata:

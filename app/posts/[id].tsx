@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { Pressable, Share, StyleSheet, Text } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { Screen } from "../../src/components/Screen";
+import { FeaturedSlider } from "../../src/components/FeaturedSlider";
+import { api } from "../../src/lib/api";
+import { useLocaleStore } from "../../src/store/locale";
+import { colors } from "../../src/theme";
+
+export default function PublicPostScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const language = useLocaleStore((state) => state.language);
+  const translate = useLocaleStore((state) => state.t);
+  const rtl = useLocaleStore((state) => state.rtl);
+  const [original, setOriginal] = useState(false);
+  const [post, setPost] = useState<{
+    title: string;
+    body: string;
+    originalTitle: string;
+    originalBody: string;
+    category?: string | null;
+    authorName?: string | null;
+    publishedAt?: string | null;
+    featuredImages?: string[];
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    api
+      .publicPost(id, language)
+      .then((result) => setPost(result.post))
+      .catch((err) => setError(err instanceof Error ? err.message : "This published page is not available."));
+  }, [id, language]);
+
+  if (!post) {
+    return (
+      <Screen title="GBTF">
+        <Text>{error ? translate(error) : translate("Loading...")}</Text>
+      </Screen>
+    );
+  }
+
+  const title = original ? post.originalTitle : post.title;
+  const body = original ? post.originalBody : post.body;
+
+  return (
+    <Screen title={title} subtitle={[post.category, post.authorName, post.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ")}>
+      <FeaturedSlider imageIds={post.featuredImages} />
+      <Pressable onPress={() => setOriginal((value) => !value)}>
+        <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
+      </Pressable>
+      <Text style={[styles.body, rtl && styles.rtl]}>{body}</Text>
+      <Pressable onPress={() => Share.share({ title, message: `${title}\n\n${body}` })}>
+        <Text style={styles.link}>{translate("Share")}</Text>
+      </Pressable>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { color: colors.text, lineHeight: 22 },
+  link: { color: colors.primary, fontWeight: "700" },
+  rtl: { writingDirection: "rtl", textAlign: "right" },
+});

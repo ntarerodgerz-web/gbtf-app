@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GBTF Super Admin</title>
+    <link rel="stylesheet" href="./admin.css" />
+  </head>
+  <body>
+    <main id="app">
+      <section id="login" class="login-shell">
+        <div class="login-card">
+          <img src="./logo.png" alt="GBTF" />
+          <h1>GBTF Super Admin</h1>
+          <p>Manage the application and the records submitted through it.</p>
+          <label>Email <input id="email" type="email" value="ntarerodgerz@gmail.com" /></label>
+          <label>Password <input id="password" type="password" value="ntare2022@gmail.com" /></label>
+          <button id="loginBtn">Sign in</button>
+          <p id="loginError" class="error"></p>
+        </div>
+      </section>
+
+      <section id="dash" class="hidden">
+        <header class="topbar">
+          <div class="brand">
+            <img src="./logo.png" alt="GBTF" />
+            <div>
+              <strong>Global Baptist Training Foundation</strong>
+              <span id="who"></span>
+            </div>
+          </div>
+          <div class="top-actions">
+            <button id="homeBtn" class="ghost">Dashboard</button>
+            <button id="logoutBtn" class="ghost">Log out</button>
+          </div>
+        </header>
+
+        <section id="home" class="home">
+          <p class="eyebrow">Super Admin</p>
+          <h1>Choose a workspace</h1>
+          <p class="lede">Modify the live application, or manage the records people submit through it.</p>
+          <div class="workspace-grid">
+            <button id="openModify" class="workspace-card">
+              <span class="workspace-icon">▣</span>
+              <strong>Modify the App</strong>
+              <span>Pages, forms, announcements, branding, navigation, media, and publishing.</span>
+            </button>
+            <button id="openData" class="workspace-card data">
+              <span class="workspace-icon">▤</span>
+              <strong>Manage User Data</strong>
+              <span>Users, submissions, reports, documents, posts, and audit records.</span>
+            </button>
+          </div>
+        </section>
+
+        <section id="workspace" class="workspace hidden">
+          <aside id="side"></aside>
+          <div class="workspace-main">
+            <nav id="crumbs" class="crumbs"></nav>
+            <section id="panel"></section>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script src="./admin.js"></script>
+  </body>
+</html>

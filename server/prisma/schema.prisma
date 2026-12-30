@@ -1,0 +1,1090 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  DISABLED
+}
+
+enum ReportType {
+  CHURCH_PLANTER_MONTHLY
+  TRAINER_QUARTERLY
+  NATIONAL_COORDINATOR
+  REGIONAL_DIRECTOR
+  CONTINENTAL_DIRECTOR
+  OTHER
+}
+
+enum ReportStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum SyncStatus {
+  LOCAL_ONLY
+  PENDING
+  RECEIVED
+  SYNCED_WITH_JOTFORM
+  SYNC_FAILED
+  NOT_APPLICABLE
+}
+
+enum SignedContractStatus {
+  PENDING
+  COMPLETE
+}
+
+enum TravelRequestStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                 String     @id @default(uuid())
+  email              String     @unique
+  passwordHash       String
+  status             UserStatus @default(ACTIVE)
+  lastLoginAt        DateTime?
+  preferredLanguage  String     @default("en")
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+  profile            UserProfile?
+  roles              UserRole[]
+  permissions        UserPermission[]
+  sessions           UserSession[]
+  devices            Device[]
+  countryAssignments UserCountryAssignment[]
+  regionAssignments  UserRegionAssignment[]
+  reports            Report[]
+  travelRequests     TravelFundRequest[]
+  faithAcceptances   FaithAcceptance[]
+  signedContracts    SignedContract[]
+  notifications      Notification[]
+  notificationPrefs  NotificationPreference[]
+  notificationDeliveries NotificationDelivery[]
+  auditLogs          AuditLog[]
+  lastFormInputs     LastFormInput[]
+}
+
+model UserProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  firstName       String
+  lastName        String
+  phone           String?
+  whatsapp        String?
+  photoFileId     String?
+  countryId       String?
+  regionId        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id])
+  country         Country? @relation(fields: [countryId], references: [id])
+  region          Region?  @relation(fields: [regionId], references: [id])
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  name        String
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  name        String
+  description String?
+  roles       RolePermission[]
+  users       UserPermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User @relation(fields: [userId], references: [id])
+  role   Role @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+}
+
+model UserPermission {
+  userId       String
+  permissionId String
+  user         User       @relation(fields: [userId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([userId, permissionId])
+}
+
+model UserSession {
+  id               String    @id @default(uuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Device {
+  id         String   @id @default(uuid())
+  userId     String
+  platform   String
+  pushToken  String?
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Country {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  isoCode     String?  @unique
+  regionId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  region      Region?  @relation(fields: [regionId], references: [id])
+  profiles    UserProfile[]
+  assignments UserCountryAssignment[]
+  trainers    Trainer[]
+  churches    Church[]
+  reports     Report[]
+  events      Event[]
+}
+
+model Region {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  countries   Country[]
+  profiles    UserProfile[]
+  assignments UserRegionAssignment[]
+  reports     Report[]
+}
+
+model UserCountryAssignment {
+  userId    String
+  countryId String
+  user      User    @relation(fields: [userId], references: [id])
+  country   Country @relation(fields: [countryId], references: [id])
+
+  @@id([userId, countryId])
+}
+
+model UserRegionAssignment {
+  userId   String
+  regionId String
+  user     User   @relation(fields: [userId], references: [id])
+  region   Region @relation(fields: [regionId], references: [id])
+
+  @@id([userId, regionId])
+}
+
+model Trainer {
+  id                       String   @id @default(uuid())
+  userId                   String?  @unique
+  firstName                String
+  lastName                 String
+  email                    String
+  phone                    String
+  photoFileId              String?
+  familyPhotoFileId        String?
+  streetAddress            String?
+  cellDivision             String?
+  cityDistrict             String?
+  regionName               String?
+  postalCode               String?
+  countryName              String?
+  additionalResponsibility String
+  areaOfOperation          String
+  notes                    String?
+  countryId                String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  deletedAt                DateTime?
+  country                  Country? @relation(fields: [countryId], references: [id])
+  jotformFormId            String?
+  jotformSubmissionId      String?  @unique
+  rawJson                  Json?
+}
+
+model ChurchPlanter {
+  id        String   @id @default(uuid())
+  userId    String?  @unique
+  firstName String
+  lastName  String
+  email     String?
+  phone     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  churches  Church[]
+}
+
+model Church {
+  id              String         @id @default(uuid())
+  name            String
+  churchPlanterId String?
+  countryId       String?
+  locationJson    Json?
+  continentalDivision String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
+  churchPlanter   ChurchPlanter? @relation(fields: [churchPlanterId], references: [id])
+  country         Country?       @relation(fields: [countryId], references: [id])
+}
+
+model Ministry {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PhoneBeneficiary {
+  id                         String   @id @default(uuid())
+  firstName                  String
+  lastName                   String
+  email                      String?
+  ministryName               String
+  whatsapp                   String
+  alternatePhone             String
+  city                       String
+  countryName                String
+  coordinatorFirstName       String
+  coordinatorLastName        String
+  coordinatorWhatsapp        String
+  coordinatorAlternatePhone  String
+  coordinatorEmail           String
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  deletedAt                  DateTime?
+  jotformFormId              String?
+  jotformSubmissionId        String?  @unique
+  rawJson                    Json?
+
+  @@index([whatsapp])
+  @@index([countryName, lastName])
+}
+
+model PhoneDistribution {
+  id             String   @id @default(uuid())
+  beneficiaryId  String
+  distributedAt  DateTime?
+  notes          String?
+  createdAt      DateTime @default(now())
+}
+
+model ReportingPeriod {
+  id        String     @id @default(uuid())
+  kind      String
+  year      Int
+  month     Int?
+  quarter   Int?
+  startsOn  DateTime
+  endsOn    DateTime
+  reports   Report[]
+
+  @@unique([kind, year, month, quarter])
+}
+
+model Report {
+  id                   String       @id @default(uuid())
+  userId               String?
+  reportType           ReportType
+  status               ReportStatus @default(SUBMITTED)
+  syncStatus           SyncStatus   @default(RECEIVED)
+  countryId            String?
+  regionId             String?
+  reportingPeriodId    String?
+  submittedAt          DateTime     @default(now())
+  otherRoleDescription String?
+  originalLanguage     String       @default("en")
+  translatedJson       Json?
+  translationStatus    String       @default("PENDING")
+  translatedAt         DateTime?
+  jotformFormId        String?
+  jotformSubmissionId  String?      @unique
+  jotformSubmittedAt   DateTime?
+  jotformModifiedAt    DateTime?
+  importedAt           DateTime?
+  rawJson              Json?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  deletedAt            DateTime?
+  user                 User?        @relation(fields: [userId], references: [id])
+  country              Country?     @relation(fields: [countryId], references: [id])
+  region               Region?      @relation(fields: [regionId], references: [id])
+  reportingPeriod      ReportingPeriod? @relation(fields: [reportingPeriodId], references: [id])
+  churchPlanterReport  ChurchPlanterReport?
+  trainerReport        TrainerReport?
+  nationalReport       NationalCoordinatorReport?
+  regionalReport       RegionalDirectorReport?
+  continentalReport    ContinentalDirectorReport?
+  attachments          ReportAttachment[]
+  approvals            ReportApproval[]
+  statusHistory        ReportStatusHistory[]
+}
+
+model ChurchPlanterReport {
+  reportId          String  @id
+  firstName         String
+  lastName          String
+  email             String?
+  phone             String
+  churchName        String
+  locationJson      Json
+  continentalDivision String
+  reportedOn        DateTime
+  peopleSaved       Int
+  peopleBaptized    Int
+  activities        String
+  testimony         String?
+  prayerRequest     String?
+  report            Report  @relation(fields: [reportId], references: [id])
+}
+
+model TrainerReport {
+  reportId        String   @id
+  firstName       String?
+  lastName        String?
+  email           String?
+  phone           String?
+  quarter         String?
+  year            String?
+  locationJson    Json?
+  trainingDate    DateTime?
+  coursesCovered  String?
+  courseCount     Int?
+  studentCount    Int?
+  report          Report   @relation(fields: [reportId], references: [id])
+}
+
+model NationalCoordinatorReport {
+  reportId              String  @id
+  firstName             String?
+  lastName              String?
+  email                 String?
+  phone                 String?
+  quarter               String?
+  year                  String?
+  locationJson          Json?
+  salvations            Int?
+  baptisms              Int?
+  newTrainers           Int?
+  totalTrainers         Int?
+  newChurchesPlanters   Int?
+  totalChurchesPlanters Int?
+  coursesCovered        String?
+  courseCount           Int?
+  studentCount          Int?
+  report                Report  @relation(fields: [reportId], references: [id])
+}
+
+model RegionalDirectorReport {
+  reportId                 String  @id
+  firstName                String?
+  lastName                 String?
+  email                    String?
+  phone                    String?
+  quarter                  String?
+  year                     String?
+  addressJson              Json?
+  areaOfOperation          String?
+  salvations               Int?
+  baptisms                 Int?
+  newTrainers              Int?
+  totalTrainers            Int?
+  newChurchesPlanters      Int?
+  churchPlanterCount       Int?
+  nationalCoordinatorCount Int?
+  coursesCovered           String?
+  courseCount              Int?
+  studentCount             Int?
+  report                   Report  @relation(fields: [reportId], references: [id])
+}
+
+model ContinentalDirectorReport {
+  reportId                 String  @id
+  firstName                String?
+  lastName                 String?
+  email                    String?
+  phone                    String?
+  quarter                  String?
+  year                     String?
+  addressJson              Json?
+  areaOfOperation          String?
+  salvations               Int?
+  baptisms                 Int?
+  newTrainers              Int?
+  totalTrainers            Int?
+  newChurchesPlanters      Int?
+  churchPlanterCount       Int?
+  nationalCoordinatorCount Int?
+  coursesCovered           String?
+  courseCount              Int?
+  studentCount             Int?
+  report                   Report  @relation(fields: [reportId], references: [id])
+}
+
+model ReportAttachment {
+  id        String   @id @default(uuid())
+  reportId  String
+  fileId    String
+  createdAt DateTime @default(now())
+  report    Report   @relation(fields: [reportId], references: [id])
+}
+
+model ReportApproval {
+  id         String   @id @default(uuid())
+  reportId   String
+  actorId    String
+  decision   String
+  notes      String?
+  createdAt  DateTime @default(now())
+  report     Report   @relation(fields: [reportId], references: [id])
+}
+
+model ReportStatusHistory {
+  id         String       @id @default(uuid())
+  reportId   String
+  fromStatus ReportStatus?
+  toStatus   ReportStatus
+  actorId    String?
+  notes      String?
+  createdAt  DateTime     @default(now())
+  report     Report       @relation(fields: [reportId], references: [id])
+}
+
+model EventCategory {
+  id     String  @id @default(uuid())
+  name   String  @unique
+  events Event[]
+}
+
+model Event {
+  id             String    @id @default(uuid())
+  title          String?
+  eventType      String?
+  startsAt       DateTime?
+  endsAt         DateTime?
+  locationJson   Json?
+  note           String?
+  imageFileId    String?
+  coordinatorName String?
+  coordinatorEmail String?
+  coordinatorPhone String?
+  notificationText String?
+  published      Boolean   @default(false)
+  categoryId     String?
+  countryId      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+  category       EventCategory? @relation(fields: [categoryId], references: [id])
+  country        Country?  @relation(fields: [countryId], references: [id])
+  jotformFormId  String?
+  jotformSubmissionId String? @unique
+  rawJson        Json?
+}
+
+model ResourceCategory {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  resources Resource[]
+}
+
+model Resource {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  url         String?
+  fileId      String?
+  categoryId  String?
+  isDemo      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  category    ResourceCategory? @relation(fields: [categoryId], references: [id])
+}
+
+model Tutorial {
+  id          String   @id @default(uuid())
+  title       String
+  url         String
+  createdAt   DateTime @default(now())
+}
+
+model Faq {
+  id        String   @id @default(uuid())
+  question  String
+  answer    String
+  createdAt DateTime @default(now())
+}
+
+model Announcement {
+  id              String    @id @default(uuid())
+  title           String
+  body            String
+  contentType     String    @default("ANNOUNCEMENT")
+  featuredImageId String?
+  mediaJson       Json?
+  published       Boolean   @default(false)
+  status          String    @default("DRAFT")
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  archivedAt      DateTime?
+  createdById     String?
+  visibility      String    @default("PUBLIC")
+  originalLanguage String   @default("en")
+  pinned          Boolean   @default(false)
+  homeSection     String?
+  category        String?
+  authorName      String?
+  priority        String    @default("NORMAL")
+  isDemo          Boolean   @default(false)
+  reviewNote      String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model TravelFundRequest {
+  id                         String              @id @default(uuid())
+  userId                     String?
+  status                     TravelRequestStatus @default(SUBMITTED)
+  firstName                  String
+  lastName                   String
+  email                      String
+  phone                      String
+  classHostName              String
+  milesFromHome              Decimal             @db.Decimal(10, 2)
+  announced90Days            Boolean
+  completedIn3Days           Boolean
+  trainingStart              DateTime
+  trainingFinish             DateTime
+  hostCollectsFees           Boolean
+  travelMethod               String
+  motorcycleGasCost          Decimal?            @db.Decimal(10, 2)
+  busTicketCost              Decimal?            @db.Decimal(10, 2)
+  locationJson               Json
+  totalTravelCost            Decimal             @db.Decimal(10, 2)
+  stayingAtHotel             Boolean
+  hotelDays                  Int?
+  mealAllowance              Decimal?            @db.Decimal(10, 2)
+  sleepLocation              String
+  hotelCostPerNight          Decimal?            @db.Decimal(10, 2)
+  totalLodgingCost           Decimal?            @db.Decimal(10, 2)
+  totalFundsRequested        Decimal             @db.Decimal(10, 2)
+  additionalComments         String
+  createdAt                  DateTime            @default(now())
+  updatedAt                  DateTime            @updatedAt
+  user                       User?               @relation(fields: [userId], references: [id])
+  approvals                  TravelApproval[]
+  jotformFormId              String?
+  jotformSubmissionId        String?             @unique
+  rawJson                    Json?
+  archivedAt                 DateTime?
+}
+
+model TravelCostItem {
+  id        String  @id @default(uuid())
+  requestId String
+  label     String
+  amount    Decimal @db.Decimal(10, 2)
+}
+
+model TravelApproval {
+  id         String   @id @default(uuid())
+  requestId  String
+  actorId    String
+  decision   String
+  notes      String?
+  createdAt  DateTime @default(now())
+  request    TravelFundRequest @relation(fields: [requestId], references: [id])
+}
+
+model FinancialAuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String
+  entityId  String
+  details   Json?
+  createdAt DateTime @default(now())
+}
+
+model ContractTemplate {
+  id                   String   @id @default(uuid())
+  kind                 String   @unique
+  title                String
+  jotformFormId        String?
+  commitment           String?
+  needsYear            Boolean  @default(false)
+  needsPosition        Boolean  @default(false)
+  needsRepresentative  Boolean  @default(false)
+  needsAcknowledgment  Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @default(now()) @updatedAt
+  versions             ContractVersion[]
+}
+
+model ContractVersion {
+  id          String   @id @default(uuid())
+  templateId  String
+  version     String
+  body        String
+  createdAt   DateTime @default(now())
+  template    ContractTemplate @relation(fields: [templateId], references: [id])
+  signatures  SignedContract[]
+
+  @@unique([templateId, version])
+}
+
+model SignedContract {
+  id                 String   @id @default(uuid())
+  userId             String?
+  versionId          String
+  signerFirstName    String
+  signerLastName     String
+  signedAt           DateTime
+  signatureFileId    String?
+  calendarYear       String?
+  position           String?
+  representativeName String?
+  representativeFirstName String?
+  representativeLastName  String?
+  representativeSignedAt  DateTime?
+  representativeSignatureFileId String?
+  representativeUserId String?
+  status             SignedContractStatus @default(COMPLETE)
+  jotformFormId      String?
+  jotformSubmissionId String? @unique
+  rawJson            Json?
+  archivedAt         DateTime?
+  createdAt          DateTime @default(now())
+  user               User?    @relation(fields: [userId], references: [id])
+  version            ContractVersion @relation(fields: [versionId], references: [id])
+}
+
+model LastFormInput {
+  id        String   @id @default(uuid())
+  userId    String
+  formKey   String
+  payload   Json
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, formKey])
+}
+
+model StatementOfFaithVersion {
+  id          String   @id @default(uuid())
+  version     String   @unique
+  body        String
+  createdAt   DateTime @default(now())
+  acceptances FaithAcceptance[]
+}
+
+model FaithAcceptance {
+  id              String   @id @default(uuid())
+  userId          String?
+  versionId       String
+  firstName       String
+  lastName        String
+  email           String
+  signedAt        DateTime
+  signatureFileId String?
+  jotformFormId   String?
+  jotformSubmissionId String? @unique
+  rawJson         Json?
+  archivedAt      DateTime?
+  createdAt       DateTime @default(now())
+  user            User?    @relation(fields: [userId], references: [id])
+  version         StatementOfFaithVersion @relation(fields: [versionId], references: [id])
+}
+
+model Signature {
+  id        String   @id @default(uuid())
+  fileId    String
+  createdAt DateTime @default(now())
+}
+
+model UploadedFile {
+  id           String    @id @default(uuid())
+  originalName String
+  title        String?
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String
+  category     String?
+  uploadedById String?
+  archivedAt   DateTime?
+  visibility   String    @default("ADMIN")
+  caption      String?
+  thumbnailKey String?
+  publishedAt  DateTime?
+  isDemo       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+}
+
+model IntegrationConnection {
+  id        String   @id @default(uuid())
+  provider  String   @unique
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model JotformForm {
+  id          String   @id
+  title       String
+  questionJson Json?
+  updatedAt   DateTime @updatedAt
+}
+
+model JotformSubmission {
+  id            String   @id
+  formId        String
+  submittedAt   DateTime?
+  modifiedAt    DateTime?
+  rawJson       Json
+  importedAt    DateTime?
+  mappingStatus String   @default("PENDING")
+}
+
+model ExternalRecordMapping {
+  id             String @id @default(uuid())
+  provider       String
+  externalId     String
+  gbtfEntity     String
+  gbtfId         String
+  createdAt      DateTime @default(now())
+
+  @@unique([provider, externalId, gbtfEntity])
+}
+
+model SynchronizationJob {
+  id        String   @id @default(uuid())
+  kind      String
+  status    String
+  details   Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MigrationBatch {
+  id        String   @id @default(uuid())
+  formId    String
+  status    String
+  discovered Int     @default(0)
+  imported   Int     @default(0)
+  skipped    Int     @default(0)
+  failed     Int     @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MigrationLog {
+  id        String   @id @default(uuid())
+  batchId   String
+  message   String
+  createdAt DateTime @default(now())
+}
+
+model MigrationError {
+  id           String   @id @default(uuid())
+  batchId      String
+  submissionId String?
+  message      String
+  createdAt    DateTime @default(now())
+}
+
+model WebhookEvent {
+  id        String   @id @default(uuid())
+  provider  String
+  payload   Json
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id           String   @id @default(uuid())
+  userId       String
+  category     String   @default("general")
+  title        String
+  body         String
+  language     String   @default("en")
+  displayTitle String?
+  displayBody  String?
+  entityType   String?
+  entityId     String?
+  emailStatus  String   @default("PENDING")
+  pushStatus   String   @default("PENDING")
+  readAt       DateTime?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id])
+  deliveries   NotificationDelivery[]
+
+  @@index([userId, createdAt])
+}
+
+model NotificationDelivery {
+  id             String   @id @default(uuid())
+  notificationId String
+  userId         String
+  channel        String
+  status         String
+  detail         String?
+  createdAt      DateTime @default(now())
+  notification   Notification @relation(fields: [notificationId], references: [id])
+  user           User     @relation(fields: [userId], references: [id])
+
+  @@index([notificationId])
+  @@index([userId, createdAt])
+}
+
+model NotificationPreference {
+  id        String  @id @default(uuid())
+  userId    String
+  category  String
+  enabled   Boolean @default(true)
+  user      User    @relation(fields: [userId], references: [id])
+
+  @@unique([userId, category])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String?
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  details   Json?
+  createdAt DateTime @default(now())
+}
+
+model AppPage {
+  id               String    @id @default(uuid())
+  slug             String    @unique
+  title            String
+  summary          String?
+  kind             String    @default("CONTENT")
+  nativeRoute      String?
+  jotformUrl       String?
+  visible          Boolean   @default(true)
+  sortOrder        Int       @default(0)
+  status           String    @default("DRAFT")
+  draftBlocks      Json
+  publishedBlocks  Json?
+  scheduledAt      DateTime?
+  publishedAt      DateTime?
+  archivedAt       DateTime?
+  visibility       String    @default("PUBLIC")
+  originalLanguage String    @default("en")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  versions         AppPageVersion[]
+}
+
+model AppPageVersion {
+  id          String   @id @default(uuid())
+  pageId      String
+  version     Int
+  title       String
+  summary     String?
+  blocks      Json
+  createdById String?
+  createdAt   DateTime @default(now())
+  page        AppPage  @relation(fields: [pageId], references: [id])
+
+  @@unique([pageId, version])
+}
+
+model AppMenu {
+  id        String        @id @default(uuid())
+  code      String        @unique
+  title     String
+  updatedAt DateTime      @updatedAt
+  items     AppMenuItem[]
+}
+
+model AppMenuItem {
+  id        String        @id @default(uuid())
+  menuId    String
+  parentId  String?
+  label     String
+  icon      String?
+  href      String
+  sortOrder Int           @default(0)
+  visible   Boolean       @default(true)
+  menu      AppMenu       @relation(fields: [menuId], references: [id])
+  parent    AppMenuItem?  @relation("MenuTree", fields: [parentId], references: [id])
+  children  AppMenuItem[] @relation("MenuTree")
+}
+
+model FormDefinition {
+  id          String           @id @default(uuid())
+  slug        String           @unique
+  title       String
+  description String?
+  fields      Json
+  status      String           @default("DRAFT")
+  visible     Boolean          @default(true)
+  publishedAt DateTime?
+  archivedAt  DateTime?
+  visibility  String           @default("REGISTERED")
+  publicSubmit Boolean         @default(false)
+  originalLanguage String      @default("en")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  submissions FormSubmission[]
+}
+
+model FormSubmission {
+  id          String         @id @default(uuid())
+  formId      String
+  userId      String?
+  payload     Json
+  status      String         @default("SUBMITTED")
+  archivedAt  DateTime?
+  originalLanguage String    @default("en")
+  translatedJson Json?
+  translationStatus String   @default("PENDING")
+  translatedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  form        FormDefinition @relation(fields: [formId], references: [id])
+}
+
+model PublicationEvent {
+  id          String   @id @default(uuid())
+  entityType  String
+  entityId    String
+  action      String
+  snapshot    Json?
+  actorId     String?
+  createdAt   DateTime @default(now())
+}
+
+model AppLanguage {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  nativeName  String
+  enabled     Boolean  @default(true)
+  rtl         Boolean  @default(false)
+  isDefault   Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  formatting  Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TranslationRecord {
+  id              String   @id @default(uuid())
+  entityType      String
+  entityId        String
+  field           String
+  sourceLang      String
+  targetLang      String
+  sourceText      String
+  translatedText  String?
+  status          String   @default("PENDING")
+  reviewed        Boolean  @default(false)
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([entityType, entityId, field, targetLang])
+  @@index([status, targetLang])
+}
+
+model TranslationUsage {
+  id            String   @id @default(uuid())
+  provider      String
+  characters    Int      @default(0)
+  requests      Int      @default(0)
+  failures      Int      @default(0)
+  estimatedCost Decimal  @default(0) @db.Decimal(10, 4)
+  createdAt     DateTime @default(now())
+}
+
+model Conversation {
+  id               String             @id @default(uuid())
+  title            String
+  body             String?
+  visibility       String             @default("PUBLIC")
+  originalLanguage String             @default("en")
+  pinned           Boolean            @default(false)
+  isDemo           Boolean            @default(false)
+  status           String             @default("PUBLISHED")
+  createdById      String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  posts            ConversationPost[]
+}
+
+model ConversationPost {
+  id               String       @id @default(uuid())
+  conversationId   String
+  parentId         String?
+  userId           String?
+  authorName       String
+  body             String
+  originalLanguage String       @default("en")
+  visibility       String       @default("PUBLIC")
+  createdAt        DateTime     @default(now())
+  conversation     Conversation @relation(fields: [conversationId], references: [id])
+}
