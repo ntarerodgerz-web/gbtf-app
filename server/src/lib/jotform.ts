@@ -82,9 +82,17 @@ export async function discoverJotform() {
       submissions.push(...page);
       if (page.length < 1000) break;
     }
+    const known = new Map(
+      (await prisma.jotformSubmission.findMany({ where: { formId: String(form.id) }, select: { id: true, modifiedAt: true } })).map((item) => [item.id, item.modifiedAt]),
+    );
     for (const submission of submissions) {
       discovered += 1;
-      const full = await jotformGet<Record<string, unknown>>(`/submission/${submission.id}`).catch(() => submission);
+      const id = String(submission.id);
+      const modifiedAt = submission.updated_at ? new Date(submission.updated_at) : null;
+      if (known.has(id) && +(known.get(id) ?? 0) === +(modifiedAt ?? 0)) continue;
+      const full = (submission as { answers?: unknown }).answers
+        ? (submission as Record<string, unknown>)
+        : await jotformGet<Record<string, unknown>>(`/submission/${submission.id}`);
       await prisma.jotformSubmission.upsert({
         where: { id: String(submission.id) },
         update: {
@@ -122,4 +130,59 @@ export async function discoverJotform() {
 
   const mapping = await mapPendingJotformSubmissions();
   return { forms: forms.length, submissions: discovered, mapped: mapping.mapped };
+}
+
+let runningSync: Promise<unknown> | null = null;
+let lastSyncError = "";
+
+export function jotformSyncState() {
+  return { running: Boolean(runningSync), error: lastSyncError };
+}
+
+export function startJotformSync() {
+  if (runningSync) return jotformSyncState();
+  if (!jotformConfigured()) {
+    throw new AppError(400, "JOTFORM_KEY_MISSING", "Set JOTFORM_API_KEY on the server before importing Jotform records.");
+  }
+  lastSyncError = "";
+  runningSync = discoverJotform()
+    .catch((error) => {
+      lastSyncError = error instanceof AppError ? error.message : "Jotform sync failed. Try again.";
+      console.error("Jotform sync failed", error instanceof Error ? error.message : error);
+    })
+    .finally(() => {
+      runningSync = null;
+    });
+  return jotformSyncState();
+}
+
+function isJotformHost(url: URL) {
+  return url.protocol === "https:" && (url.hostname === "jotform.com" || url.hostname.endsWith(".jotform.com"));
+}
+
+// Jotform uploads are private, so the server fetches them with its own key.
+export async function fetchJotformFile(fileUrl: string) {
+  if (!config.jotformApiKey) {
+    throw new AppError(400, "JOTFORM_KEY_MISSING", "Set JOTFORM_API_KEY on the server to open Jotform files.");
+  }
+  let url = new URL(fileUrl);
+  if (!isJotformHost(url) || !url.pathname.startsWith("/uploads/")) {
+    throw new AppError(400, "VALIDATION_ERROR", "This file is not stored on Jotform.");
+  }
+  for (let hop = 0; hop < 4; hop += 1) {
+    const response = await fetch(url, {
+      redirect: "manual",
+      headers: hop === 0 ? { APIKEY: config.jotformApiKey } : {},
+      signal: AbortSignal.timeout(60000),
+    });
+    const location = response.headers.get("location");
+    if (response.status >= 300 && response.status < 400 && location) {
+      url = new URL(location, url);
+      if (!isJotformHost(url) || url.pathname.startsWith("/login")) break;
+      continue;
+    }
+    if (response.ok && response.body) return response;
+    break;
+  }
+  throw new AppError(502, "JOTFORM_ERROR", "Jotform could not provide this file.");
 }

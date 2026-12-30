@@ -28,6 +28,7 @@ const dataNav = [
   ["overview", "Data Overview"],
   ["users", "User Management"],
   ["submissions", "Forms and Submissions"],
+  ["jotform", "Jotform Tables"],
   ["reports", "Reports Management"],
   ["originalReports", "Original-language submissions"],
   ["translatedReports", "Translated reports"],
@@ -87,6 +88,7 @@ function showWorkspace(workspace) {
   $("side").querySelectorAll("button").forEach((button) => {
     button.onclick = () => {
       state.page = button.dataset.page;
+      state.jotformId = "";
       state.query = { search: "", status: "", country: "", from: "", to: "", page: 1, language: "" };
       loadPage();
     };
@@ -116,7 +118,7 @@ function tableShell(title, subtitle, total, headers, rows, extras = "") {
     </div>
     <p><strong>${total}</strong> records</p>
     <div class="table-wrap"><table><thead><tr>${headers.map((item) => `<th>${item}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>
-    <div class="pager"><button id="prevPage" class="ghost">Previous</button><span>Page ${state.query.page} of ${pages}</span><button id="nextPage" class="ghost">Next</button></div>`;
+    <div class="pager"><button id="prevPage" class="ghost" ${state.query.page <= 1 ? "disabled" : ""}>Previous</button><span>Page ${state.query.page} of ${pages}</span><button id="nextPage" class="ghost" ${state.query.page >= pages ? "disabled" : ""}>Next</button></div>`;
 }
 
 function bindTable(reload, exportPath) {
@@ -177,6 +179,152 @@ async function downloadPdf(path, filename) {
   link.href = url;
   link.download = filename;
   link.click();
+}
+
+function fileLinks(files) {
+  return files.map((file) => `<button class="link" data-file="${escapeHtml(file.path)}" data-name="${escapeHtml(file.name)}">${escapeHtml(file.name)}</button>`).join("");
+}
+
+function bindFiles(root) {
+  root.querySelectorAll("[data-file]").forEach((button) => {
+    button.onclick = async () => {
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = "Opening...";
+      try {
+        const response = await fetch(button.dataset.file, { headers: { Authorization: `Bearer ${state.token}` } });
+        if (!response.ok) throw new Error("unavailable");
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        if (/^(image\/|application\/pdf)/.test(blob.type)) {
+          const viewer = document.createElement("dialog");
+          viewer.className = "file-viewer";
+          viewer.innerHTML = `<div class="detail-head"><strong>${escapeHtml(button.dataset.name)}</strong><div class="actions"><a href="${url}" download="${escapeHtml(button.dataset.name)}">Download</a><button class="ghost">Close</button></div></div>${blob.type === "application/pdf" ? `<iframe src="${url}" title="File preview"></iframe>` : `<img src="${url}" alt="${escapeHtml(button.dataset.name)}" />`}`;
+          viewer.querySelector("button").onclick = () => viewer.close();
+          viewer.onclose = () => {
+            viewer.remove();
+            URL.revokeObjectURL(url);
+          };
+          document.body.appendChild(viewer);
+          viewer.showModal();
+        } else {
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = button.dataset.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+        button.textContent = label;
+      } catch {
+        button.textContent = `${label} (could not open, try again)`;
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
+}
+
+function showImported(title, imported, submittedAt) {
+  $("recordDetail")?.remove();
+  const dialog = document.createElement("dialog");
+  dialog.id = "recordDetail";
+  dialog.className = "record-detail";
+  const meta = [`Submission ${imported.id}`, submittedAt ? String(submittedAt).slice(0, 10) : "", imported.jotformStatus !== "ACTIVE" ? `Jotform status: ${imported.jotformStatus}` : ""].filter(Boolean).join(" · ");
+  dialog.innerHTML = `<div class="detail-head"><div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(meta)}</p></div><div class="actions"><button class="ghost" data-print>Print</button><button data-close>Close</button></div></div>
+    ${imported.answers.length ? `<dl>${imported.answers.map((answer) => `<dt>${escapeHtml(answer.label)}</dt><dd>${answer.files.length ? fileLinks(answer.files) : escapeHtml(answer.value)}</dd>`).join("")}</dl>` : "<p>This submission has no answered fields in Jotform.</p>"}`;
+  dialog.querySelector("[data-close]").onclick = () => dialog.close();
+  dialog.querySelector("[data-print]").onclick = () => window.print();
+  dialog.onclose = () => dialog.remove();
+  document.body.appendChild(dialog);
+  bindFiles(dialog);
+  dialog.showModal();
+}
+
+async function loadJotform(panel) {
+  if (state.jotformId) {
+    const data = await api(`/admin/data/jotform/forms/${state.jotformId}?${queryString()}`);
+    const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+    const rows = data.records.map((row) => {
+      const byKey = new Map(row.answers.map((answer) => [answer.key, answer]));
+      return `<tr><td><button data-open="${escapeHtml(row.id)}">View</button></td><td class="nowrap">${escapeHtml(String(row.submittedAt || "").slice(0, 10))}${row.jotformStatus !== "ACTIVE" ? `<br>${badge(row.jotformStatus)}` : ""}</td>${data.columns
+        .map((column) => {
+          const answer = byKey.get(column.key);
+          if (!answer) return "<td></td>";
+          return answer.files.length ? `<td><div class="cell files">${fileLinks(answer.files)}</div></td>` : `<td><div class="cell">${escapeHtml(answer.value)}</div></td>`;
+        })
+        .join("")}</tr>`;
+    });
+    panel.innerHTML = `${pageHead(data.form.title, "Every answered field from this Jotform form.")}
+      <div class="toolbar jotform-bar"><button id="jotformBack" class="ghost">All forms</button><input id="search" placeholder="Search all fields" value="${escapeHtml(state.query.search)}" /><button id="applyFilters">Search</button><button id="exportJotform" class="ghost">Export CSV</button></div>
+      <p><strong>${data.total}</strong> records</p>
+      ${rows.length ? `<div class="table-wrap wide"><table><thead><tr><th></th><th>Submitted</th>${data.columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>` : "<p>No submissions found.</p>"}
+      <div class="pager"><button id="prevPage" class="ghost" ${state.query.page <= 1 ? "disabled" : ""}>Previous</button><span>Page ${state.query.page} of ${pages}</span><button id="nextPage" class="ghost" ${state.query.page >= pages ? "disabled" : ""}>Next</button></div>`;
+    const search = () => {
+      state.query.search = $("search").value.trim();
+      state.query.page = 1;
+      loadPage();
+    };
+    $("applyFilters").onclick = search;
+    $("search").onkeydown = (event) => {
+      if (event.key === "Enter") search();
+    };
+    $("jotformBack").onclick = () => {
+      state.jotformId = "";
+      state.query.search = "";
+      state.query.page = 1;
+      loadPage();
+    };
+    $("prevPage").onclick = () => {
+      state.query.page -= 1;
+      loadPage();
+    };
+    $("nextPage").onclick = () => {
+      state.query.page += 1;
+      loadPage();
+    };
+    $("exportJotform").onclick = () => downloadPdf(`/admin/data/jotform/forms/${state.jotformId}/export?${queryString()}`, `${data.form.title}.csv`);
+    panel.querySelectorAll("[data-open]").forEach((button) => {
+      button.onclick = () => {
+        const row = data.records.find((item) => item.id === button.dataset.open);
+        showImported(data.form.title, row, row.submittedAt);
+      };
+    });
+    bindFiles(panel);
+    return;
+  }
+
+  const data = await api("/admin/data/jotform/forms");
+  const synced = data.lastSyncAt ? `Last synced ${String(data.lastSyncAt).slice(0, 16).replace("T", " ")} UTC.` : "Not synced yet.";
+  panel.innerHTML = `${pageHead("Jotform Tables", "All forms and submissions imported from Jotform.")}
+    <div class="actions sync-bar">${data.configured ? `<button id="syncJotform" ${data.sync.running ? "disabled" : ""}>${data.sync.running ? "Syncing..." : "Sync from Jotform"}</button>` : ""}<span><strong>${data.forms.length}</strong> forms · <strong>${data.total}</strong> submissions · ${escapeHtml(synced)}</span></div>
+    ${data.sync.error ? `<p class="error">${escapeHtml(data.sync.error)}</p>` : ""}
+    <div class="table-wrap compact"><table><thead><tr><th>Form</th><th>Submissions</th><th>Latest submission</th></tr></thead><tbody>${data.forms
+      .map((form) => `<tr><td title="Form ID ${escapeHtml(form.id)}">${form.count ? `<button class="link" data-form="${escapeHtml(form.id)}">${escapeHtml(form.title)}</button>` : escapeHtml(form.title)}</td><td>${form.count}</td><td>${escapeHtml(String(form.latestAt || "").slice(0, 10))}</td></tr>`)
+      .join("")}</tbody></table></div>`;
+  panel.querySelectorAll("[data-form]").forEach((button) => {
+    button.onclick = () => {
+      state.jotformId = button.dataset.form;
+      state.query.search = "";
+      state.query.page = 1;
+      loadPage();
+    };
+  });
+  if ($("syncJotform")) {
+    $("syncJotform").onclick = async () => {
+      $("syncJotform").disabled = true;
+      await api("/admin/data/jotform/sync", { method: "POST", body: "{}" });
+      loadPage();
+    };
+  }
+  if (data.sync.running) {
+    const poll = async () => {
+      if (state.page !== "jotform" || state.jotformId) return;
+      const next = await api("/admin/data/jotform/forms").catch(() => null);
+      if (next && !next.sync.running) loadPage();
+      else setTimeout(poll, 5000);
+    };
+    setTimeout(poll, 5000);
+  }
 }
 
 async function loadPage() {
@@ -639,9 +787,14 @@ async function loadData(panel) {
     return;
   }
 
+  if (state.page === "jotform") {
+    await loadJotform(panel);
+    return;
+  }
+
   if (state.page === "submissions") {
     const data = await api(`/admin/data/submissions?${queryString()}`);
-    panel.innerHTML = tableShell("Forms and Submissions", "Native GBTF records and every imported Jotform submission, including forms that are not yet mapped to a native table.", data.total, ["Submission ID", "Form Name", "Submitted By", "Country", "Submission Date", "Status", "Actions"], data.records.map((item) => `<tr>
+    panel.innerHTML = tableShell("Forms and Submissions", "App submissions and imported Jotform submissions. GBTF Reports are under Reports Management.", data.total, ["Submission ID", "Form Name", "Submitted By", "Country", "Submission Date", "Status", "Actions"], data.records.map((item) => `<tr>
       <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.formName)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td>
       <td class="actions"><button data-view-sub="${item.kind}:${item.id}">View</button><button class="ghost" data-print-sub="${item.kind}:${item.id}">Print</button><button class="danger" data-archive-sub="${item.kind}:${item.id}">Archive</button></td></tr>`));
     bindTable(() => loadPage());
@@ -650,6 +803,11 @@ async function loadData(panel) {
         const [kind, id] = button.dataset.viewSub.split(":");
         const result = await api(`/admin/data/submissions/${kind}/${id}`);
         const record = result.record || {};
+        if (result.imported && !(kind === "payment" && record.status === "RECEIVED")) {
+          const row = data.records.find((item) => item.id === id);
+          showImported(row?.formName || "Submission", result.imported, row?.submittedAt);
+          return;
+        }
         panel.insertAdjacentHTML("beforeend", `<article class="card-block"><p>Original language: <strong>${escapeHtml(record.originalLanguage || "en")}</strong> · ${badge(record.translationStatus || "ORIGINAL")}</p>
           <div class="actions"><button id="viewEnglishSub">VIEW ENGLISH TRANSLATION</button><button class="ghost" id="viewOriginalSub">VIEW ORIGINAL LANGUAGE</button>${kind === "payment" && record.status === "RECEIVED" ? `<button class="ghost" id="downloadPaymentPdf">Download receipt PDF</button>` : ""}</div>
           <pre id="submissionView">${escapeHtml(JSON.stringify(record.translatedJson || record, null, 2))}</pre></article>`);
@@ -691,8 +849,8 @@ async function loadData(panel) {
   if (state.page === "reports" || state.page === "originalReports" || state.page === "translatedReports") {
     const data = await api(`/admin/data/reports?${queryString()}`);
     const title = state.page === "originalReports" ? "Original-language submissions" : state.page === "translatedReports" ? "Translated reports" : "Reports Management";
-    panel.innerHTML = tableShell(title, "Open a report to view the English translation or the original submission language.", data.total, ["Report ID", "Report Title", "Submitted By", "Language", "Translation", "Date Submitted", "Status", "Actions"], data.records.map((item) => `<tr>
-      <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.originalLanguage || "en")}</td><td>${badge(item.translationStatus)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td>
+    panel.innerHTML = tableShell(title, "Open a report to view the English translation or the original submission language.", data.total, ["Report ID", "Report Title", "Submitted By", "Country", "Language", "Translation", "Date Submitted", "Status", "Actions"], data.records.map((item) => `<tr>
+      <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${escapeHtml(item.originalLanguage || "en")}</td><td>${badge(item.translationStatus)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td>
       <td class="actions"><button data-view-report="${item.id}">View</button><button data-pdf="/pdfs/reports/${item.id}">Download</button><button class="ghost" data-review="${item.id}">Approve</button><button class="danger" data-archive-report="${item.id}">Archive</button></td></tr>`), `<input id="languageFilter" placeholder="Language code" value="${escapeHtml(state.query.language || "")}" /><button id="exportBtn" class="ghost">Export</button>`);
     bindTable(() => loadPage(), "/admin/data/reports/export");
     $("applyFilters").onclick = () => {
@@ -707,6 +865,11 @@ async function loadData(panel) {
     panel.querySelectorAll("[data-view-report]").forEach((button) => {
       button.onclick = async () => {
         const result = await api(`/admin/data/reports/${button.dataset.viewReport}`);
+        if (result.imported) {
+          const row = data.records.find((item) => item.id === button.dataset.viewReport);
+          showImported([row?.title, result.submittedBy].filter(Boolean).join(" · "), result.imported, result.submittedAt);
+          return;
+        }
         panel.insertAdjacentHTML("beforeend", `<article class="card-block"><p>Original language: <strong>${escapeHtml(result.originalLanguage)}</strong> · ${badge(result.translationStatus)}</p>
           <div class="actions"><button id="viewEnglish">VIEW ENGLISH TRANSLATION</button><button class="ghost" id="viewOriginal">VIEW ORIGINAL LANGUAGE</button></div>
           <pre id="reportView">${escapeHtml(JSON.stringify(result.english, null, 2))}</pre></article>`);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, Share, StyleSheet, Text } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
@@ -28,17 +28,21 @@ export default function PublicPostScreen() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const refreshData = useCallback(() => {
     if (!id) return;
-    api
+    return api
       .publicPost(id, language)
       .then((result) => setPost(result.post))
       .catch((err) => setError(err instanceof Error ? err.message : "This published page is not available."));
   }, [id, language]);
 
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
+
   if (!post) {
     return (
-      <Screen title="GBTF">
+      <Screen onRefresh={refreshData} title="GBTF">
         <Text>{error ? translate(error) : translate("Loading...")}</Text>
       </Screen>
     );
@@ -48,7 +52,7 @@ export default function PublicPostScreen() {
   const body = original ? post.originalBody : post.body;
 
   return (
-    <Screen title={title} subtitle={[post.category, post.authorName, post.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ")}>
+    <Screen onRefresh={refreshData} title={title} subtitle={[post.category, post.authorName, post.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ")}>
       {youtubeIdFromMedia(post.mediaJson) ? <YoutubePlayer videoId={youtubeIdFromMedia(post.mediaJson)!} /> : <FeaturedSlider imageIds={post.featuredImages} />}
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>

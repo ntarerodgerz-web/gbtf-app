@@ -29,7 +29,7 @@ export default function ConversationScreen() {
   }, [id, language, original, token]);
 
   return (
-    <Screen title={title}>
+    <Screen title={title} onRefresh={load}>
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
       </Pressable>

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import { prisma } from "./prisma.js";
 import { storedFilePath } from "./files.js";
+import { jotformAnswers } from "./jotformAnswers.js";
 
 type StrokePoint = { x: number; y: number };
 
@@ -252,6 +253,10 @@ export async function buildReportPdf(reportId: string) {
   if (report.otherRoleDescription) rows.push(["Role", report.otherRoleDescription]);
 
   addTable(doc, rows);
+  if (!report.churchPlanterReport && !person && report.rawJson) {
+    doc.y += 16;
+    for (const answer of jotformAnswers(report.rawJson)) addLabeledValue(doc, answer.label, answer.value);
+  }
   await addImages(
     doc,
     report.attachments.map((item, index) => ({

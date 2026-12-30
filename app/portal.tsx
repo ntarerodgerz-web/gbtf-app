@@ -106,6 +106,7 @@ export default function PortalScreen() {
         ) : (
         <WebView
           ref={webRef}
+          pullToRefreshEnabled
           source={{ uri }}
           style={styles.webview}
           onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}

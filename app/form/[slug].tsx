@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
@@ -27,17 +27,21 @@ export default function GenericFormScreen() {
   const [original, setOriginal] = useState(false);
   const fields = useMemo(() => form?.fields ?? [], [form]);
 
-  useEffect(() => {
+  const refreshData = useCallback(() => {
     if (!slug) return;
-    api
+    return api
       .form(slug, language, token ?? undefined)
       .then((result) => setForm(result.form))
       .catch((err) => setError(err instanceof Error ? err.message : "This published form is not available."));
   }, [slug, language, token]);
 
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
+
   if (!form) {
     return (
-      <Screen title="Form">
+      <Screen onRefresh={refreshData} title="Form">
         <Text>{error ? translate(error) : translate("Loading form...")}</Text>
         {error?.includes("Sign in") ? (
           <Pressable onPress={() => router.push("/login")} style={styles.button}>
@@ -49,7 +53,7 @@ export default function GenericFormScreen() {
   }
 
   return (
-    <Screen title={original ? form.originalTitle || form.title : form.title} subtitle={(original ? form.originalDescription : form.description) ?? undefined}>
+    <Screen onRefresh={refreshData} title={original ? form.originalTitle || form.title : form.title} subtitle={(original ? form.originalDescription : form.description) ?? undefined}>
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
       </Pressable>

@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { ensureCmsDefaults } from "./lib/cms.js";
-import { backfillNativeJotformRecords } from "./lib/jotformMap.js";
+import { repairImportedJotformRecords } from "./lib/jotformMap.js";
+import { storedSubmissions } from "./lib/jotformStore.js";
 import { ensurePublicMedia } from "./lib/publicMedia.js";
 
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,11 +34,13 @@ Promise.all([
   ensurePublicMedia().catch((error) => {
     console.error("Could not restore public media files", error);
   }),
-  backfillNativeJotformRecords().catch((error) => {
-    console.error("Could not backfill imported Jotform records", error);
-  }),
 ]).finally(() => {
   app.listen(config.port, "0.0.0.0", () => {
     console.log(`GBTF API listening on port ${config.port}`);
+    repairImportedJotformRecords()
+      .then(() => storedSubmissions())
+      .catch((error) => {
+        console.error("Could not prepare imported Jotform records", error);
+      });
   });
 });

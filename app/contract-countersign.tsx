@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../src/components/Screen";
@@ -36,13 +36,17 @@ export default function ContractCountersignScreen() {
   const [showErrors, setShowErrors] = useState(false);
   const [signed, setSigned] = useState(false);
 
-  useEffect(() => {
+  const refreshData = useCallback(() => {
     if (!token || !id) return;
-    api
+    return api
       .signedContract(token, id)
       .then((result) => setContract(result.contract))
       .catch((err) => setError(err instanceof Error ? err.message : "This contract could not be opened."));
   }, [token, id]);
+
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
 
   async function onSubmit() {
     setShowErrors(true);
@@ -89,7 +93,7 @@ export default function ContractCountersignScreen() {
   }
 
   return (
-    <Screen title="Authorized GBTF Representative" subtitle="Add your details, signature, and date to complete this agreement.">
+    <Screen onRefresh={refreshData} title="Authorized GBTF Representative" subtitle="Add your details, signature, and date to complete this agreement.">
       {contract ? (
         <>
           <Text style={styles.meta}>

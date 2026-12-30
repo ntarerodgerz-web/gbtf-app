@@ -17,15 +17,19 @@ export default function PaymentListScreen() {
   >([]);
   const canInitiate = Boolean(user?.roles.includes("super_administrator") || user?.roles.includes("financial_manager") || user?.permissions.includes("payments.initiate"));
 
+  const load = useCallback(() => {
+    if (!token) return;
+    return api.myPayments(token).then((result) => setPayments(result.payments)).catch(() => undefined);
+  }, [token]);
+
   useFocusEffect(
     useCallback(() => {
-      if (!token) return;
-      api.myPayments(token).then((result) => setPayments(result.payments)).catch(() => undefined);
-    }, [token]),
+      load();
+    }, [load]),
   );
 
   return (
-    <Screen title="GBTF Payment Initiation Form" subtitle="Review funds you sent or received.">
+    <Screen title="GBTF Payment Initiation Form" subtitle="Review funds you sent or received." onRefresh={load}>
       {canInitiate ? (
         <Pressable onPress={() => router.push("/payment-form")} style={styles.button}>
           <Text style={styles.buttonText}>{translate("Record Payment")}</Text>

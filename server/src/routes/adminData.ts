@@ -6,9 +6,13 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { dateRange, listQuery, toCsv } from "../lib/query.js";
 import { writeAudit } from "../lib/audit.js";
+import { jotformAnswers, jotformCountry, jotformStatus, jotformSubmitter } from "../lib/jotformAnswers.js";
+import { publicAnswers, storedSubmissions, unlinkedSubmissions, type StoredSubmission } from "../lib/jotformStore.js";
+import { adminJotformRouter } from "./adminJotform.js";
 
 export const adminDataRouter = Router();
 adminDataRouter.use(requireAuth, requireAdminModule("data"));
+adminDataRouter.use("/jotform", adminJotformRouter);
 
 function sendCsv(res: { setHeader: (k: string, v: string) => void; send: (b: string) => void }, filename: string, csv: string) {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -16,32 +20,14 @@ function sendCsv(res: { setHeader: (k: string, v: string) => void; send: (b: str
   res.send(csv);
 }
 
-function jotformAnswers(raw: unknown) {
-  const source = raw && typeof raw === "object" ? (raw as { answers?: Record<string, { text?: string; name?: string; answer?: unknown; prettyFormat?: string }> }) : {};
-  return Object.values(source.answers ?? {}).map((item) => ({
-    label: String(item.text || item.name || "").toLowerCase(),
-    value:
-      typeof item.prettyFormat === "string"
-        ? item.prettyFormat
-        : typeof item.answer === "string"
-          ? item.answer
-          : item.answer && typeof item.answer === "object"
-            ? Object.values(item.answer as Record<string, unknown>)
-                .filter((part) => typeof part === "string" && part.trim())
-                .join(" ")
-            : "",
-  }));
+function importedDetail(id: string | null | undefined, raw: unknown) {
+  if (!id || !raw) return null;
+  return { id, jotformStatus: jotformStatus(raw), answers: publicAnswers(id, jotformAnswers(raw)) };
 }
 
-function jotformSubmitter(raw: unknown) {
-  const answers = jotformAnswers(raw);
-  const named = answers.find((item) => /(full name|name|submitted by|first name)/.test(item.label) && item.value);
-  const email = answers.find((item) => item.label.includes("email") && item.value);
-  return named?.value || email?.value || "";
-}
-
-function jotformCountry(raw: unknown) {
-  return jotformAnswers(raw).find((item) => item.label.includes("country") && item.value)?.value || "";
+async function storedById() {
+  const byForm = await storedSubmissions();
+  return new Map<string, StoredSubmission>([...byForm.values()].flat().map((item) => [item.id, item]));
 }
 
 adminDataRouter.get("/overview", async (_req, res, next) => {
@@ -79,7 +65,8 @@ adminDataRouter.get("/overview", async (_req, res, next) => {
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 6, include: { profile: true } }),
       prisma.report.findMany({ where: { deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 6 }),
     ]);
-    const submissions = faith + contracts + travel + trainers + beneficiaries + events + forms + payments;
+    const imported = (await unlinkedSubmissions()).length;
+    const submissions = faith + contracts + travel + trainers + beneficiaries + events + forms + payments + imported;
     res.json({
       users,
       submissions,
@@ -246,7 +233,7 @@ adminDataRouter.delete("/users/:id", requireAdminModule("users"), async (req: Au
 adminDataRouter.get("/submissions", async (req, res, next) => {
   try {
     const query = listQuery(req.query as Record<string, unknown>);
-    const [faith, contracts, travel, trainers, beneficiaries, events, forms, payments, reports, jotformForms, mappings] = await Promise.all([
+    const [faith, contracts, travel, trainers, beneficiaries, events, forms, payments, jotformForms, jotformSubmissions, stored] = await Promise.all([
       prisma.faithAcceptance.findMany({ where: { archivedAt: null }, include: { user: { include: { profile: { include: { country: true } } } } } }),
       prisma.signedContract.findMany({ where: { archivedAt: null }, include: { version: { include: { template: true } }, user: { include: { profile: { include: { country: true } } } } } }),
       prisma.travelFundRequest.findMany({ where: { archivedAt: null } }),
@@ -255,30 +242,12 @@ adminDataRouter.get("/submissions", async (req, res, next) => {
       prisma.event.findMany({ where: { deletedAt: null } }),
       prisma.formSubmission.findMany({ where: { archivedAt: null }, include: { form: true } }),
       prisma.paymentInitiation.findMany({ where: { archivedAt: null } }),
-      prisma.report.findMany({ where: { deletedAt: null }, select: { jotformSubmissionId: true } }),
-      prisma.jotformForm.findMany(),
-      prisma.externalRecordMapping.findMany({ where: { provider: "jotform" }, select: { externalId: true } }),
+      prisma.jotformForm.findMany({ select: { id: true, title: true } }),
+      unlinkedSubmissions(),
+      storedById(),
     ]);
     const formTitles = new Map(jotformForms.map((form) => [form.id, form.title]));
-    const nativeJotformIds = new Set(
-      [
-        ...faith.map((item) => item.jotformSubmissionId),
-        ...contracts.map((item) => item.jotformSubmissionId),
-        ...travel.map((item) => item.jotformSubmissionId),
-        ...trainers.map((item) => item.jotformSubmissionId),
-        ...beneficiaries.map((item) => item.jotformSubmissionId),
-        ...events.map((item) => item.jotformSubmissionId),
-        ...reports.map((item) => item.jotformSubmissionId),
-        ...mappings.map((item) => item.externalId),
-        ...payments.flatMap((item) => {
-          const match = String(item.notes || "").match(/Imported from Jotform submission ([A-Za-z0-9]+)/);
-          return match ? [match[1]] : [];
-        }),
-      ].filter((id): id is string => Boolean(id)),
-    );
-    const jotformSubmissions = await prisma.jotformSubmission.findMany({
-      where: { mappingStatus: { not: "ARCHIVED" }, id: { notIn: [...nativeJotformIds] } },
-    });
+    const originalDate = (id: string | null, fallback: Date) => (id && stored.get(id)?.submittedAt) || fallback;
     let records = [
       ...faith.map((item) => ({
         id: item.id,
@@ -321,16 +290,16 @@ adminDataRouter.get("/submissions", async (req, res, next) => {
         formName: "Trainer details",
         submittedBy: `${item.firstName} ${item.lastName}`,
         country: item.countryName ?? "",
-        submittedAt: item.updatedAt,
+        submittedAt: originalDate(item.jotformSubmissionId, item.updatedAt),
         status: "SAVED",
         kind: "trainer",
       })),
       ...beneficiaries.map((item) => ({
         id: item.id,
         formName: "Phone beneficiary",
-        submittedBy: `${item.coordinatorFirstName} ${item.coordinatorLastName}`,
+        submittedBy: item.jotformSubmissionId ? `${item.firstName} ${item.lastName}`.trim() : `${item.coordinatorFirstName} ${item.coordinatorLastName}`,
         country: item.countryName,
-        submittedAt: item.createdAt,
+        submittedAt: originalDate(item.jotformSubmissionId, item.createdAt),
         status: "SAVED",
         kind: "beneficiary",
       })),
@@ -354,23 +323,28 @@ adminDataRouter.get("/submissions", async (req, res, next) => {
         originalLanguage: item.originalLanguage,
         translationStatus: item.translationStatus,
       })),
-      ...jotformSubmissions
-        .filter((item) => !nativeJotformIds.has(item.id))
-        .map((item) => ({
-          id: item.id,
-          formName: formTitles.get(item.formId) || `Jotform ${item.formId}`,
-          submittedBy: jotformSubmitter(item.rawJson),
-          country: jotformCountry(item.rawJson),
-          submittedAt: item.submittedAt ?? item.importedAt ?? new Date(0),
-          status: item.mappingStatus,
-          kind: "jotform",
-        })),
+      ...jotformSubmissions.map((item) => ({
+        id: item.id,
+        formName: formTitles.get(item.formId) || `Jotform ${item.formId}`,
+        submittedBy: item.submittedBy,
+        country: item.country,
+        submittedAt: item.submittedAt ?? new Date(0),
+        status: "IMPORTED",
+        kind: "jotform",
+      })),
     ];
     if (query.search) {
       const needle = query.search.toLowerCase();
-      records = records.filter((item) => `${item.formName} ${item.submittedBy} ${item.country} ${item.status}`.toLowerCase().includes(needle));
+      records = records.filter(
+        (item) =>
+          `${item.formName} ${item.submittedBy} ${item.country} ${item.status}`.toLowerCase().includes(needle) ||
+          (item.kind === "jotform" && Boolean(stored.get(item.id)?.searchText.includes(needle))),
+      );
     }
-    if (query.status) records = records.filter((item) => item.status === query.status);
+    if (query.status) records = records.filter((item) => item.status === query.status.toUpperCase());
+    const range = dateRange(query.from, query.to);
+    if (range?.gte) records = records.filter((item) => +new Date(item.submittedAt) >= +range.gte!);
+    if (range?.lte) records = records.filter((item) => +new Date(item.submittedAt) <= +range.lte!);
     if (query.country) records = records.filter((item) => item.country.toLowerCase().includes(query.country.toLowerCase()));
     records.sort((a, b) => (query.dir === "asc" ? +new Date(a.submittedAt) - +new Date(b.submittedAt) : +new Date(b.submittedAt) - +new Date(a.submittedAt)));
     const total = records.length;
@@ -403,7 +377,15 @@ adminDataRouter.get("/submissions/:kind/:id", async (req, res, next) => {
                     ? await prisma.jotformSubmission.findUnique({ where: { id } })
                     : await prisma.formSubmission.findUnique({ where: { id }, include: { form: true } });
     if (!record) throw new AppError(404, "NOT_FOUND", "Submission not found.");
-    res.json({ record });
+    let imported = null;
+    if (kind === "jotform") imported = importedDetail(record.id, "rawJson" in record ? record.rawJson : null);
+    else if ("jotformSubmissionId" in record && "rawJson" in record) imported = importedDetail(record.jotformSubmissionId, record.rawJson);
+    else if (kind === "payment") {
+      const mapping = await prisma.externalRecordMapping.findFirst({ where: { provider: "jotform", gbtfEntity: "PaymentInitiation", gbtfId: id } });
+      const source = mapping ? await prisma.jotformSubmission.findUnique({ where: { id: mapping.externalId } }) : null;
+      if (source) imported = importedDetail(source.id, source.rawJson);
+    }
+    res.json({ record, imported });
   } catch (error) {
     next(error);
   }
@@ -479,12 +461,18 @@ adminDataRouter.post("/submissions/:kind/:id/archive", async (req: AuthedRequest
 adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, next) => {
   try {
     const query = listQuery(req.query as Record<string, unknown>);
+    const stored = await storedById();
+    const needle = query.search.toLowerCase();
+    const countryNeedle = query.country.toLowerCase();
+    const storedReports = [...stored.values()].filter((item) => item.formId === "250868164977070");
+    const status = query.status.toUpperCase();
     const where = {
       deletedAt: null,
-      ...(query.status ? { status: query.status as never } : {}),
+      ...(status ? { status: status as never } : {}),
       ...(query.search
         ? {
             OR: [
+              { jotformSubmissionId: { in: storedReports.filter((item) => item.searchText.includes(needle)).map((item) => item.id) } },
               { otherRoleDescription: { contains: query.search, mode: "insensitive" as const } },
               { churchPlanterReport: { firstName: { contains: query.search, mode: "insensitive" as const } } },
               { churchPlanterReport: { lastName: { contains: query.search, mode: "insensitive" as const } } },
@@ -493,7 +481,18 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
           }
         : {}),
       ...(dateRange(query.from, query.to) ? { submittedAt: dateRange(query.from, query.to) } : {}),
-      ...(query.country ? { country: { name: { contains: query.country, mode: "insensitive" as const } } } : {}),
+      ...(query.country
+        ? {
+            AND: [
+              {
+                OR: [
+                  { country: { name: { contains: query.country, mode: "insensitive" as const } } },
+                  { countryId: null, jotformSubmissionId: { in: storedReports.filter((item) => item.country.toLowerCase().includes(countryNeedle)).map((item) => item.id) } },
+                ],
+              },
+            ],
+          }
+        : {}),
       ...(String((req.query as Record<string, unknown>).language ?? "").trim()
         ? { originalLanguage: String((req.query as Record<string, unknown>).language).trim() }
         : {}),
@@ -502,6 +501,7 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
       prisma.report.count({ where }),
       prisma.report.findMany({
         where,
+        omit: { rawJson: true, translatedJson: true },
         include: {
           user: { include: { profile: { include: { country: true } } } },
           country: true,
@@ -524,11 +524,12 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
       records: reports.map((item) => {
         const detail = item.churchPlanterReport ?? item.trainerReport ?? item.nationalReport ?? item.regionalReport ?? item.continentalReport;
         const name = detail && "firstName" in detail ? `${detail.firstName} ${detail.lastName}` : item.user?.profile ? `${item.user.profile.firstName} ${item.user.profile.lastName}` : "";
+        const source = item.jotformSubmissionId ? stored.get(item.jotformSubmissionId) : undefined;
         return {
           id: item.id,
           title: item.reportType.replaceAll("_", " "),
-          submittedBy: name || jotformSubmitter(item.rawJson),
-          country: item.country?.name ?? item.user?.profile?.country?.name ?? jotformCountry(item.rawJson),
+          submittedBy: name || source?.submittedBy || "",
+          country: item.country?.name ?? item.user?.profile?.country?.name ?? source?.country ?? "",
           period: item.reportingPeriod
             ? `${item.reportingPeriod.kind} ${item.reportingPeriod.year}${item.reportingPeriod.quarter ? ` Q${item.reportingPeriod.quarter}` : ""}${item.reportingPeriod.month ? ` M${item.reportingPeriod.month}` : ""}`
             : "",
@@ -546,8 +547,10 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req, res, 
 
 adminDataRouter.get("/reports/export", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
   try {
+    const stored = await storedById();
     const reports = await prisma.report.findMany({
       where: { deletedAt: null },
+      omit: { rawJson: true, translatedJson: true },
       include: { country: true, churchPlanterReport: true, trainerReport: true, nationalReport: true, regionalReport: true, continentalReport: true },
       orderBy: { submittedAt: "desc" },
     });
@@ -560,7 +563,8 @@ adminDataRouter.get("/reports/export", requireAdminModule("reports"), async (req
         reports.map((item) => {
           const detail = item.churchPlanterReport ?? item.trainerReport ?? item.nationalReport ?? item.regionalReport ?? item.continentalReport;
           const name = detail && "firstName" in detail ? `${detail.firstName} ${detail.lastName}` : "";
-          return [item.id, item.reportType, name, item.country?.name ?? "", item.submittedAt.toISOString(), item.status];
+          const source = item.jotformSubmissionId ? stored.get(item.jotformSubmissionId) : undefined;
+          return [item.id, item.reportType, name || source?.submittedBy || "", item.country?.name ?? source?.country ?? "", item.submittedAt.toISOString(), item.status];
         }),
       ),
     );
@@ -584,8 +588,13 @@ adminDataRouter.get("/reports/:id", requireAdminModule("reports"), async (req, r
       },
     });
     if (!report) throw new AppError(404, "NOT_FOUND", "Report not found.");
+    const hasDetail = Boolean(report.churchPlanterReport ?? report.trainerReport ?? report.nationalReport ?? report.regionalReport ?? report.continentalReport);
     res.json({
       report,
+      imported: hasDetail ? null : importedDetail(report.jotformSubmissionId, report.rawJson),
+      submittedBy: jotformSubmitter(report.rawJson),
+      country: jotformCountry(report.rawJson),
+      submittedAt: report.submittedAt,
       originalLanguage: report.originalLanguage,
       translationStatus: report.translationStatus,
       translatedAt: report.translatedAt,
@@ -597,8 +606,6 @@ adminDataRouter.get("/reports/:id", requireAdminModule("reports"), async (req, r
         nationalReport: report.nationalReport,
         regionalReport: report.regionalReport,
         continentalReport: report.continentalReport,
-        jotformAnswers: jotformAnswers(report.rawJson),
-        rawJson: report.rawJson,
       },
       english: report.translatedJson ?? {
         reportType: report.reportType,
@@ -608,8 +615,6 @@ adminDataRouter.get("/reports/:id", requireAdminModule("reports"), async (req, r
         nationalReport: report.nationalReport,
         regionalReport: report.regionalReport,
         continentalReport: report.continentalReport,
-        jotformAnswers: jotformAnswers(report.rawJson),
-        rawJson: report.rawJson,
       },
     });
   } catch (error) {

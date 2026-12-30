@@ -35,7 +35,7 @@ export default function CreateScreen() {
 
   const loadMine = useCallback(() => {
     if (!token) return;
-    api.myPosts(token).then((result) => setMine(result.posts)).catch(() => undefined);
+    return api.myPosts(token).then((result) => setMine(result.posts)).catch(() => undefined);
   }, [token]);
 
   useFocusEffect(
@@ -101,7 +101,7 @@ export default function CreateScreen() {
   }
 
   return (
-    <Screen title="Create" subtitle="Submit a post, announcement, update, or other public item for approval.">
+    <Screen onRefresh={loadMine} title="Create" subtitle="Submit a post, announcement, update, or other public item for approval.">
       <DropdownField label="Content type" options={types} value={type} onChange={(value) => setType(value as (typeof types)[number])} />
       <FormField label="Title" value={title} onChangeText={setTitle} required />
       <FormField label="Content" value={body} onChangeText={setBody} multiline required />

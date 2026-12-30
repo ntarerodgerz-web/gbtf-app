@@ -5,7 +5,7 @@ function resolveApiUrl() {
   if (typeof window !== "undefined" && window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
     return window.location.origin;
   }
-  return "http://localhost:4000";
+  return __DEV__ ? "http://localhost:4000" : "https://app.gbtfinafrica.com";
 }
 
 export const API_URL = resolveApiUrl();

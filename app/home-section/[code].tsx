@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
@@ -28,9 +28,11 @@ export default function HomeSectionScreen() {
   const translate = useLocaleStore((state) => state.t);
   const [home, setHome] = useState<Awaited<ReturnType<typeof api.publicHome>> | null>(null);
 
+  const load = useCallback(() => api.publicHome(language, token ?? undefined).then(setHome).catch(() => undefined), [language, token]);
+
   useEffect(() => {
-    api.publicHome(language, token ?? undefined).then(setHome).catch(() => undefined);
-  }, [language, token]);
+    load();
+  }, [load]);
 
   const posts = (home?.posts ?? []).filter((post) => post.homeSection === code || (code === "videos" && post.contentType === "VIDEO"));
   const files = (home?.media ?? []).filter((file) => {
@@ -40,7 +42,7 @@ export default function HomeSectionScreen() {
   });
 
   return (
-    <Screen title={titles[code ?? ""] || "GBTF"}>
+    <Screen title={titles[code ?? ""] || "GBTF"} onRefresh={load}>
       {posts.map((post) => (
         <Pressable key={post.id} onPress={() => router.push(`/posts/${post.id}` as never)} style={styles.item}>
           {youtubeIdFromMedia(post.mediaJson) ? <YoutubePlayer videoId={youtubeIdFromMedia(post.mediaJson)!} /> : <FeaturedSlider imageIds={post.featuredImages} />}

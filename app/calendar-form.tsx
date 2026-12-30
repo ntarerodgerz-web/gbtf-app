@@ -60,13 +60,17 @@ export default function CalendarFormScreen() {
     setValues((current) => ({ ...current, [key]: value }));
   }
 
-  useEffect(() => {
+  const refreshData = useCallback(() => {
     if (!token) return;
-    api
+    return api
       .events(token)
       .then((result) => setEvents(result.events))
       .catch(() => undefined);
   }, [token, savedId]);
+
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
 
   async function onSubmit() {
     setShowErrors(true);
@@ -125,7 +129,7 @@ export default function CalendarFormScreen() {
   }
 
   return (
-    <Screen title="GBTF Events" subtitle="Africa">
+    <Screen onRefresh={refreshData} title="GBTF Events" subtitle="Africa">
       {events.length ? (
         <View style={styles.list}>
           <Text style={styles.section}>{translate("Saved events")}</Text>

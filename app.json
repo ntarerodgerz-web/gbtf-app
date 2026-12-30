@@ -34,7 +34,7 @@
     },
     "android": {
       "package": "com.gbtf.app",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#9111FF"
@@ -84,7 +84,10 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/6df60bb0-a748-479e-bdbb-fb6ffd077172"
+      "url": "https://u.expo.dev/6df60bb0-a748-479e-bdbb-fb6ffd077172",
+      "requestHeaders": {
+        "expo-channel-name": "preview"
+      }
     },
     "experiments": {
       "typedRoutes": true

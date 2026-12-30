@@ -1,7 +1,8 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { FieldLabel } from "./FormField";
+import { ScreenScrollLock } from "./Screen";
 import { useLocaleStore } from "../store/locale";
 import { colors } from "../theme";
 
@@ -41,6 +42,8 @@ export const SignaturePad = forwardRef<
   const current = useRef<Point[]>([]);
   const inkChange = useRef(onInkChange);
   inkChange.current = onInkChange;
+  const lockScroll = useContext(ScreenScrollLock);
+  useEffect(() => () => lockScroll(false), [lockScroll]);
 
   function inked(next: Point[][]) {
     return next.some((stroke) => stroke.length > 1);
@@ -64,7 +67,11 @@ export const SignaturePad = forwardRef<
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: () => lockScroll(false),
+      onPanResponderTerminate: () => lockScroll(false),
       onPanResponderGrant: (event) => {
+        lockScroll(true);
         current.current = [{ x: event.nativeEvent.locationX, y: event.nativeEvent.locationY }];
         setStrokes((existing) => [...existing, current.current]);
       },

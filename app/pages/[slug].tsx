@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
@@ -20,9 +20,9 @@ export default function PreservedPageScreen() {
     contractPages.map((item) => ({ title: item.title, kind: item.kind })),
   );
 
-  useEffect(() => {
+  const refreshData = useCallback(() => {
     if (slug !== "contracts" || !token) return;
-    api
+    return api
       .contracts(token)
       .then((result) => {
         const yearly = result.templates.filter((item) => item.kind !== "ASSOCIATE_CONTRACT");
@@ -36,16 +36,20 @@ export default function PreservedPageScreen() {
       .catch(() => undefined);
   }, [slug, token]);
 
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
+
   if (!page) {
     return (
-      <Screen title="Page not found">
+      <Screen onRefresh={refreshData} title="Page not found">
         <Text>{translate("This GBTF page is not in the current catalogue.")}</Text>
       </Screen>
     );
   }
 
   return (
-    <Screen title={page.title} subtitle={page.summary}>
+    <Screen onRefresh={refreshData} title={page.title} subtitle={page.summary}>
       {page.externalUrl ? (
         <CardButton
           title="Open website"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
@@ -15,23 +15,27 @@ export default function GalleryPhotoScreen() {
   const [photo, setPhoto] = useState<{ id: string; title: string; caption?: string | null; publishedAt?: string | null; isDemo?: boolean } | null>(null);
   const [full, setFull] = useState(false);
 
-  useEffect(() => {
-    api
+  const refreshData = useCallback(() => {
+    return api
       .publicHome(language, token ?? undefined)
       .then((home) => setPhoto(home.media.find((item) => item.id === id) ?? null))
       .catch(() => undefined);
   }, [id, language, token]);
 
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
+
   if (!photo) {
     return (
-      <Screen title="Photographs">
+      <Screen onRefresh={refreshData} title="Photographs">
         <Text>{translate("Loading...")}</Text>
       </Screen>
     );
   }
 
   return (
-    <Screen
+    <Screen onRefresh={refreshData}
       title={photo.caption || photo.title}
       subtitle={[photo.isDemo ? translate("Demonstration photograph") : null, photo.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ")}
     >

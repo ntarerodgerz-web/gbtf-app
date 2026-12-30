@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useState } from "react";
+import { createContext, ReactNode, useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "./AppHeader";
@@ -6,6 +6,9 @@ import { useAppConfig } from "../store/appConfig";
 import { useAuthStore } from "../store/auth";
 import { useLocaleStore } from "../store/locale";
 import { colors, spacing } from "../theme";
+
+// Lets a signature pad hold the page still while someone signs.
+export const ScreenScrollLock = createContext<(locked: boolean) => void>(() => undefined);
 
 export function Screen({
   title,
@@ -25,14 +28,18 @@ export function Screen({
   const token = useAuthStore((state) => state.accessToken);
   const loadConfig = useAppConfig((state) => state.load);
   const [refreshing, setRefreshing] = useState(false);
+  const [scrollLocked, setScrollLocked] = useState(false);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await Promise.all([
+        new Promise((resolve) => setTimeout(resolve, 500)),
         loadConfig(token ?? undefined, language).catch(() => undefined),
         refreshLanguages().catch(() => undefined),
-        Promise.resolve(onRefresh?.()).catch(() => undefined),
+        Promise.resolve()
+          .then(() => onRefresh?.())
+          .catch(() => undefined),
       ]);
     } finally {
       setRefreshing(false);
@@ -47,11 +54,17 @@ export function Screen({
           style={styles.scroll}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />}
+          scrollEnabled={!scrollLocked}
+          alwaysBounceVertical
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={refresh} enabled={!scrollLocked} tintColor={colors.primary} colors={[colors.primary]} />
+          }
         >
           <Text style={[styles.title, rtl && styles.rtl]}>{translate(title)}</Text>
           {subtitle ? <Text style={[styles.subtitle, rtl && styles.rtl]}>{translate(subtitle)}</Text> : null}
-          <View style={styles.body}>{children}</View>
+          <View style={styles.body}>
+            <ScreenScrollLock.Provider value={setScrollLocked}>{children}</ScreenScrollLock.Provider>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -62,7 +75,7 @@ const styles = StyleSheet.create({
   brand: { flex: 1, backgroundColor: colors.primary },
   safe: { flex: 1, backgroundColor: colors.primary },
   scroll: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingBottom: 48, backgroundColor: colors.background },
+  content: { flexGrow: 1, padding: spacing.lg, paddingBottom: 48, backgroundColor: colors.background },
   title: { fontSize: 28, fontWeight: "700", color: colors.text },
   subtitle: { marginTop: 6, fontSize: 15, color: colors.muted, lineHeight: 22 },
   body: { marginTop: spacing.lg, gap: spacing.md },

@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       EXPO_PUBLIC_API_URL: https://app.gbtfinafrica.com
@@ -41,9 +41,14 @@ jobs:
 
       - name: Patch React Native CocoaPods copy path
         run: |
+          # Backport of react-native 0.81.1 fixes for newer macOS and GNU cp.
           PODSPEC=node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec
           if [ -f "$PODSPEC" ]; then
-            sed -i.bak 's|\$XCFRAMEWORK_PATH/\.\.|$XCFRAMEWORK_PATH/.|g' "$PODSPEC"
+            sed -i.bak \
+              -e 's|cp -R "\$XCFRAMEWORK_PATH/\.\."|cp -R "$XCFRAMEWORK_PATH/../."|' \
+              -e 's|cp -R "\$HEADERS_PATH/" Headers|cp -R "$HEADERS_PATH/." Headers|' \
+              "$PODSPEC"
+            grep 'cp -R' "$PODSPEC"
           fi
 
       - name: Install CocoaPods
@@ -51,25 +56,37 @@ jobs:
           cd ios
           pod install
 
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep Xcode || true
+          # React Native 0.81.0 is known to build with Xcode 16.
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+
       - name: Build unsigned iPhone app
         run: |
-          WORKSPACE=$(find ios -name "*.xcworkspace" -maxdepth 1 | head -n 1)
+          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -n 1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          set -o pipefail
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath ios/build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            build
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build > xcodebuild.log 2>&1 || { grep -E "error:|BUILD FAILED" -A 6 xcodebuild.log | tail -n 150; tail -n 80 xcodebuild.log; exit 1; }
+          tail -n 5 xcodebuild.log
 
       - name: Package IPA
         run: |
-          APP=$(find ios/build/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -n 1)
+          APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
           if [ -z "$APP" ]; then
             echo "No iPhone app bundle was produced"
             exit 1
@@ -95,5 +112,5 @@ jobs:
           if gh release view gbtf-ios >/dev/null 2>&1; then
             gh release upload gbtf-ios GBTF-App-unsigned.ipa --clobber
           else
-            gh release create gbtf-ios GBTF-App-unsigned.ipa --title "GBTF iOS test IPA" --notes "Unsigned GBTF iPhone IPA for testing. Install with Sideloadly or a similar tool and a free Apple ID. The signature lasts 7 days."
+            gh release create gbtf-ios GBTF-App-unsigned.ipa --latest=false --title "GBTF iOS test IPA" --notes "Unsigned GBTF iPhone IPA for testing. Install with Sideloadly or a similar tool and a free Apple ID. The signature lasts 7 days."
           fi

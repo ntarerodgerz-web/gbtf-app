@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../src/components/Screen";
@@ -46,13 +46,17 @@ export default function PaymentReviewScreen() {
   const [signed, setSigned] = useState(false);
   const [saved, setSaved] = useState<{ id: string; uniquePaymentReference: string } | null>(null);
 
-  useEffect(() => {
+  const refreshData = useCallback(() => {
     if (!token || !id) return;
-    api
+    return api
       .payment(token, id)
       .then((result) => setPayment(result.payment))
       .catch((err) => setError(err instanceof Error ? err.message : "This payment could not be opened."));
   }, [token, id]);
+
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
 
   async function onSubmit() {
     setShowErrors(true);
@@ -98,7 +102,7 @@ export default function PaymentReviewScreen() {
   }
 
   return (
-    <Screen title="Review" subtitle="Review the payment details, then sign the receipt.">
+    <Screen onRefresh={refreshData} title="Review" subtitle="Review the payment details, then sign the receipt.">
       {payment ? (
         <>
           <Text style={styles.meta}>{translate("Unique Payment Reference")}: {payment.uniquePaymentReference}</Text>
