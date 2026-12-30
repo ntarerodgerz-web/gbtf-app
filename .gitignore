@@ -12,6 +12,7 @@ web-build/
 server/node_modules/
 server/dist/
 server/.env
+server/.env.neon
 server/storage/
 .env
 .env.local

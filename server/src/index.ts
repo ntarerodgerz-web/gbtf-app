@@ -1,6 +1,18 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { ensureCmsDefaults } from "./lib/cms.js";
+
+const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+if (config.nodeEnv === "production") {
+  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["prisma", "migrate", "deploy"], {
+    cwd: serverRoot,
+    stdio: "inherit",
+  });
+}
 
 const app = createApp();
 
