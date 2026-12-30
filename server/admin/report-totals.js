@@ -1,19 +1,15 @@
 // Filterable totals report and report sheet inside Reports Management.
 (() => {
-  const dims = [["continent", "Continent"], ["region", "Region"], ["country", "Country"], ["person", "Planter / Reporter"], ["church", "Church"]];
-  const textCols = [["date", "Date"], ["role", "Role"], ["continent", "Continent"], ["region", "Region"], ["country", "Country"], ["person", "Name"], ["church", "Church"], ["coursesCovered", "Courses Covered"], ["contact", "Contact"]];
-  const countCols = ["saved", "baptized", "totalTrainers", "newTrainers", "totalChurches", "newChurches", "courses", "students"];
+  const dims = ["continent", "region", "country", "person", "church"];
   const kindNames = { named: "Saved periods", quarter: "Quarters", half: "Half-years", year: "Years", month: "Months" };
-  const chartSets = {
-    saved: [["saved", "#4285F4", "Saved"], ["baptized", "#EA4335", "Baptized"]],
-    totalTrainers: [["totalTrainers", "#674EA7", "Total Trainers"], ["newTrainers", "#F1A208", "New Trainers"]],
-    totalChurches: [["totalChurches", "#A64D79", "Total Churches"], ["newChurches", "#F1A208", "New Churches"]],
-  };
-  chartSets.baptized = chartSets.saved;
-  chartSets.newTrainers = chartSets.totalTrainers;
-  chartSets.newChurches = chartSets.totalChurches;
+  const chartHeights = { small: 140, medium: 210, large: 320 };
+  const mapHeights = { small: 380, medium: 620, large: 900 };
+  let worldMap = null;
 
-  const ui = { tab: "summary", query: { period: "all", columns: {} }, view: "World", data: null, limit: 200, turn: 0, timer: 0, map: null, sortTable: null, root: null };
+  // "preview" lets Report Settings draw the same report from unsaved changes.
+  function create(preview) {
+  let textCols = [], countCols = [];
+  const ui = { tab: preview?.tab || "summary", query: { columns: {} }, view: "World", opens: "", data: null, limit: 200, turn: 0, timer: 0, sortTable: null, root: null };
   const fmt = (n) => Number(n || 0).toLocaleString("en-US");
   const esc = (v) => escapeHtml(v);
   const $r = (sel) => ui.root.querySelector(sel);
@@ -36,20 +32,37 @@
     return q;
   };
   const post = (path, extra = {}) => ({ method: "POST", body: JSON.stringify({ query: clean(), ...extra }) });
+  const fetchData = (fresh) => (preview ? preview.load(clean()) : api("/admin/data/reports/totals", post("", { fresh })));
 
   async function load(fresh = false) {
     const turn = ++ui.turn;
     ui.root?.classList.add("rt-busy");
     try {
-      const sent = clean();
-      const data = await api("/admin/data/reports/totals", post("", { fresh }));
+      let sent = clean();
+      let data = await fetchData(fresh);
       if (turn !== ui.turn) return;
+      if (data.layout.opens !== ui.opens) {
+        // Report Settings changed how the report opens, so start over.
+        if (ui.opens) {
+          ui.query = { columns: {} };
+          ui.sortTable = null;
+          sent = clean();
+          data = await fetchData(false);
+          if (turn !== ui.turn) return;
+          if ($r("[data-search]")) $r("[data-search]").value = "";
+        }
+        if (!preview && !ui.picked) ui.tab = data.layout.tab;
+        ui.opens = data.layout.opens;
+        ui.view = data.layout.mapView;
+      }
       ui.data = data;
+      textCols = data.columns.map((c) => [c.key, c.label]);
+      countCols = data.counts;
       // Approval applies to exactly what is on screen.
       ui.shown = { ...sent, period: data.period.id, from: data.period.from, to: data.period.to, source: data.source, status: data.status };
-      ui.limit = 200;
+      ui.limit = data.layout.sheetRows;
       Object.assign(ui.query, { period: data.period.id, from: data.period.from, to: data.period.to, source: data.source, status: data.status, ...data.selected });
-      if (ui.root?.isConnected && $r("[data-error]")) {
+      if (ui.tab !== "list" && ui.root?.isConnected && $r("[data-error]")) {
         $r("[data-error]").textContent = "";
         render();
       }
@@ -69,8 +82,8 @@
 
   function setFilter(key, value) {
     ui.query[key] = value;
-    const at = dims.findIndex(([d]) => d === key);
-    if (at >= 0) for (const [d] of dims.slice(at + 1)) ui.query[d] = "";
+    const at = dims.indexOf(key);
+    if (at >= 0) for (const d of dims.slice(at + 1)) ui.query[d] = "";
     if (at >= 0 && at < 4) delete ui.query.group;
     reload();
   }
@@ -87,6 +100,7 @@
         <button class="ghost" data-refresh>Refresh</button>
         <button class="ghost hidden" data-approve-all></button>
         <span class="rs-gap"></span>
+        <button class="ghost hidden" data-customize>Customize</button>
         <button data-export="pdf">Download PDF</button>
         <button class="ghost" data-export="csv">Download CSV</button>
       </div>
@@ -97,10 +111,7 @@
           <div class="rt-dates"><label>Start Date <input type="date" data-date="from" /></label><label>End Date <input type="date" data-date="to" /></label></div>
         </div>
         <div class="rt-filters">
-          <label>Period <select data-f="period"></select></label>
-          ${dims.map(([k, l]) => `<label>${l} <select data-f="${k}"></select></label>`).join("")}
-          <label>Reports from <select data-f="source"></select></label>
-          <label>Status <select data-f="status"></select></label>
+          ${["period", ...dims, "source", "status"].map((k) => `<label><span></span><select data-f="${k}"></select></label>`).join("")}
         </div>
         <div class="rt-metrics" data-metrics></div>
         <div class="rt-chips" data-chips></div>
@@ -117,6 +128,10 @@
       reload();
     };
     $r("[data-refresh]").onclick = () => reload(true);
+    $r("[data-customize]").onclick = () => {
+      window.reportSettingsTab = "totals";
+      document.querySelector('#side [data-page="reportSettings"]')?.click();
+    };
     ui.root.querySelectorAll("[data-f]").forEach((s) => (s.onchange = () => {
       if (s.dataset.f === "period" && s.value !== "custom") { delete ui.query.from; delete ui.query.to; }
       setFilter(s.dataset.f, s.value);
@@ -142,7 +157,8 @@
     button.textContent = "Preparing...";
     try {
       const format = button.dataset.export;
-      const response = await api(`/admin/data/reports/totals/export/${format}`, { ...post("", { view: ui.tab === "sheet" ? "sheet" : "summary" }), raw: true });
+      const view = ui.tab === "sheet" ? "sheet" : "summary";
+      const response = preview ? await preview.file(clean(), format, view) : await api(`/admin/data/reports/totals/export/${format}`, { ...post("", { view }), raw: true });
       if (!response.ok) throw new Error((await response.json().catch(() => ({})))?.error?.message || "The file could not be downloaded.");
       const link = document.createElement("a");
       link.href = URL.createObjectURL(await response.blob());
@@ -158,9 +174,22 @@
   }
 
   function render() {
-    const d = ui.data, o = d.options;
-    ui.root.style.setProperty("--rt-accent", d.layout.accent);
-    $r(".rt-logo img").classList.toggle("hidden", !d.layout.showLogo);
+    const d = ui.data, o = d.options, l = d.layout;
+    for (const k of ["accent", "accentInk", "logoColor", "filterColor", "filterInk", "filterBoxColor", "filterBoxInk", "chartColor"]) ui.root.style.setProperty(`--rt-${k}`, l[k]);
+    ui.root.style.setProperty("--rt-mapHeight", `${mapHeights[l.mapSize]}px`);
+    ui.root.classList.toggle("rt-serif", l.font === "serif");
+    ui.root.classList.toggle("rt-plain", !l.stripes);
+    $r(".rt-logo").classList.toggle("hidden", !l.showLogo);
+    $r(".rt-dates").classList.toggle("hidden", !l.showDates);
+    $r(".rt-top").classList.toggle("solo", !l.showDates);
+    $r("[data-metrics]").classList.toggle("hidden", !l.showMetrics);
+    $r("[data-customize]").classList.toggle("hidden", !d.canCustomize);
+    ui.root.querySelectorAll("[data-f]").forEach((s) => {
+      const k = s.dataset.f;
+      s.previousElementSibling.textContent = l.groups[k] || l.labels[k];
+      // A hidden filter comes back while it is in use, so it can be cleared.
+      s.parentElement.classList.toggle("hidden", l.filters[k] === false && !d.selected[k]);
+    });
     $r("[data-title]").textContent = d.title;
     $r("[data-sub]").textContent = d.subtitle;
     ui.root.querySelectorAll("[data-date]").forEach((i) => { i.value = d.period[i.dataset.date]; i.disabled = !o.custom; });
@@ -174,7 +203,7 @@
     const kinds = [...new Set(o.periods.map((p) => p.kind))];
     $r('[data-f="period"]').innerHTML = option("all", "All-Time", d.period.id === "all") + (o.custom ? option("custom", "Custom dates", d.period.id === "custom") : "") +
       kinds.map((k) => `<optgroup label="${kindNames[k]}">${o.periods.filter((p) => p.kind === k).map((p) => option(p.id, p.label, p.id === d.period.id)).join("")}</optgroup>`).join("");
-    for (const [k] of dims) {
+    for (const k of dims) {
       const s = $r(`[data-f="${k}"]`);
       s.innerHTML = option("", "All", !d.selected[k]) + o[k].map((v) => option(v, v, v === d.selected[k])).join("");
       s.disabled = !o[k].length;
@@ -192,7 +221,7 @@
       if (m.pair && last && last[0].pair === m.pair) last.push(m); else groups.push([m]);
     }
     $r("[data-metrics]").innerHTML = groups.map((g) => `<div class="rt-group ${g.length > 1 ? "pair" : ""}">${g.map((m) =>
-      `<button class="rt-metric ${m.key === d.metric && ui.tab === "summary" ? "on" : ""}" style="background:${m.color}" data-metric="${m.key}" title="${ui.tab === "summary" ? `Show ${esc(m.label)} in the chart and map` : countCols.includes(m.key) ? `Only reports with ${esc(m.label)}` : esc(m.label)}"><span>${esc(m.label)}</span><strong>${fmt(d.totals[m.key])}</strong></button>`).join('<i aria-hidden="true">/</i>')}</div>`).join("");
+      `<button class="rt-metric ${m.key === d.metric && ui.tab === "summary" ? "on" : ""}" style="background:${m.color};color:${m.ink}" data-metric="${m.key}" title="${ui.tab === "summary" ? `Show ${esc(m.label)} in the chart and map` : countCols.includes(m.key) ? `Only reports with ${esc(m.label)}` : esc(m.label)}"><span>${esc(m.label)}</span><strong>${fmt(d.totals[m.key])}</strong></button>`).join('<i aria-hidden="true">/</i>')}</div>`).join("");
     ui.root.querySelectorAll("[data-metric]").forEach((b) => (b.onclick = () => {
       const key = b.dataset.metric;
       if (ui.tab === "summary") { ui.query.metric = key; ui.sortTable = null; reload(); }
@@ -200,10 +229,10 @@
     }));
 
     const chips = Object.entries(clean().columns);
-    $r("[data-chips]").innerHTML = `<span>${fmt(d.reports)} report${d.reports === 1 ? "" : "s"}</span>` + chips.map(([k, v]) =>
+    $r("[data-chips]").innerHTML = (l.showCount ? `<span>${fmt(d.reports)} report${d.reports === 1 ? "" : "s"}</span>` : "") + chips.map(([k, v]) =>
       `<button class="rs-chip" data-chip="${esc(k)}" title="Remove filter">${esc(colName(k))}: ${esc(countCols.includes(k) && /^\d+$/.test(v) ? `>=${v}` : v)} ×</button>`).join("");
     ui.root.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { delete ui.query.columns[b.dataset.chip]; syncInputs(); reload(); }));
-    $r("[data-note]").textContent = d.note;
+    $r("[data-note]").textContent = [d.note, l.note].filter(Boolean).join("\n\n");
     if (ui.tab === "sheet") renderSheet(); else renderSummary();
   }
 
@@ -214,34 +243,35 @@
   function renderSummary() {
     const d = ui.data;
     const body = $r("[data-body]");
-    const by = d.groupLabel.toLowerCase();
-    const set = chartSets[d.metric] || [[d.metric, metric(d.metric).color, metric(d.metric).label]];
-    const what = set.length > 1 ? (set === chartSets.saved ? "Salvations and Baptisms" : `${set[0][2]} and ${set[1][2]}`) : set[0][2];
+    const set = d.chart.series.map((s) => [s.key, s.color, s.label]);
+    const parts = d.layout.sections.filter((s) => s.enabled).map((s) => s.key);
+    const sections = {
+      chart: `<section class="rt-chart"><h3>${esc(d.chart.title)}</h3>
+        <div class="rt-legend">${set.map(([, c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")}</div>
+        <div class="rt-plot"></div></section>`,
+      map: `<section class="rt-mapbox"><h3>${esc(d.layout.mapTitle)} <small>${esc(metric(d.metric).label)} by ${esc(d.layout.groups.country.toLowerCase())}</small></h3><div class="rt-map" data-map></div></section>`,
+      ranked: `<div class="rt-lower">
+        <section><h3>${esc(d.chart.ranked)}</h3>
+          <div class="rt-scroll"><table class="rt-mini"><thead><tr><th></th><th>${esc(d.groupLabel)}</th>${set.map(([, , l]) => `<th class="n">${esc(l)}</th>`).join("")}</tr></thead>
+          <tbody>${d.table.map((r, i) => `<tr ${pick(r)}><td class="idx">${i + 1}</td><td>${esc(nameOf(r.label))}</td>${set.map(([k]) => `<td class="n">${fmt(r.values[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>
+      </div>`,
+      full: `<section><h3>${esc(d.chart.full)}</h3><div class="rt-scroll tall" data-full></div></section>`,
+    };
     body.innerHTML = `<div class="rt-tools">
         <label>Group by <select data-group>${d.options.groups.map((g) => option(g.value, g.label, g.value === d.group)).join("")}</select></label>
         <label>Show <select data-show>${d.metrics.map((m) => option(m.key, m.label, m.key === d.metric)).join("")}</select></label>
-        <span class="muted">Click a total to chart it. Click a bar, row, or country to filter by it.</span>
-      </div>` + (!d.reports ? `<p class="rt-empty">No reports found for the selected filters.</p>${d.mapKey.elsewhere.length ? `<div class="rt-map" data-map></div>` : ""}` : `
-      <section class="rt-chart"><h3>${esc(what)} by ${esc(by)}</h3>
-        <div class="rt-legend">${set.map(([, c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")}</div>
-        <div class="rt-plot"></div></section>
-      <section class="rt-mapbox"><h3>See the map <small>${esc(metric(d.metric).label)} by country</small></h3><div class="rt-map" data-map></div></section>
-      <div class="rt-lower">
-        <section><h3>${esc(what)} by ${esc(by)}: Viewed in the table</h3>
-          <div class="rt-scroll"><table class="rt-mini"><thead><tr><th></th><th>${esc(d.groupLabel)}</th>${set.map(([, , l]) => `<th class="n">${esc(l)}</th>`).join("")}</tr></thead>
-          <tbody>${d.table.map((r, i) => `<tr ${pick(r)}><td class="idx">${i + 1}</td><td>${esc(nameOf(r.label))}</td>${set.map(([k]) => `<td class="n">${fmt(r.values[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>
-      </div>
-      <section><h3>All totals by ${esc(by)}</h3><div class="rt-scroll tall" data-full></div></section>`);
+        ${d.layout.showHints ? '<span class="muted">Click a total to chart it. Click a bar, row, or country to filter by it.</span>' : ""}
+      </div>` + (!d.reports ? `<p class="rt-empty">No reports found for the selected filters.</p>${d.mapKey.elsewhere.length && parts.includes("map") ? `<div class="rt-map" data-map></div>` : ""}` : parts.map((p) => sections[p]).join(""));
     $r("[data-group]").onchange = (e) => { ui.query.group = e.target.value; reload(); };
     $r("[data-show]").onchange = (e) => { ui.query.metric = e.target.value; ui.sortTable = null; reload(); };
     if (!d.reports) { if ($r("[data-map]")) drawMap(); return; }
-    $r(".rt-plot").innerHTML = chart(d.table, set);
+    if ($r(".rt-plot")) $r(".rt-plot").innerHTML = chart(d.table, set);
     bindPicks(body);
-    renderFull();
-    drawMap();
+    if ($r("[data-full]")) renderFull();
+    if ($r("[data-map]")) drawMap();
   }
 
-  const pickable = () => dims.some(([k]) => k === ui.data.group) && ui.data.options[ui.data.group].length > 0;
+  const pickable = () => dims.includes(ui.data.group) && ui.data.options[ui.data.group].length > 0;
   const pick = (r) => (pickable() && r.value && ui.data.selected[ui.data.group] !== r.value ? `data-pick="${esc(r.value)}" data-in="${esc(r.country)}" tabindex="0" role="button"` : "");
   function bindPicks(root) {
     root.querySelectorAll("[data-pick]").forEach((el) => {
@@ -256,7 +286,8 @@
   }
 
   function chart(rows, set) {
-    const shown = rows.slice(0, 40);
+    const shown = rows.slice(0, ui.data.layout.chartBars);
+    if (!shown.length) return '<p class="rt-empty">Nothing to chart.</p>';
     const peak = Math.max(0, ...shown.flatMap((r) => set.map(([k]) => r.values[k])));
     const raw = Math.max(1, peak / 4);
     const pow = 10 ** Math.floor(Math.log10(raw));
@@ -264,7 +295,7 @@
     const max = step * 4;
     const room = ($r(".rt-plot")?.clientWidth || 1000) - 60;
     const slot = Math.max(64, Math.min(160, Math.floor(room / shown.length)));
-    const w = 56 + slot * shown.length, h = 280, top = 22, ph = 210;
+    const ph = chartHeights[ui.data.layout.chartSize], w = 56 + slot * shown.length, h = ph + 70, top = 22;
     const bw = Math.min(34, (slot * 0.84) / set.length);
     const grid = [0, 1, 2, 3, 4].map((i) => { const y = top + ph - (ph * i) / 4; return `<line x1="50" x2="${w}" y1="${y}" y2="${y}" stroke="${i ? "#d6d6d6" : "#555"}"/><text x="44" y="${y + 4}" text-anchor="end">${fmt(step * i)}</text>`; }).join("");
     const wrap = (t) => {
@@ -277,22 +308,24 @@
     const bars = shown.map((r, i) => {
       const cx = 56 + slot * (i + 0.5);
       return `<g ${pick(r)}><title>${esc(nameOf(r.label))}: ${set.map(([k, , l]) => `${esc(l)} ${fmt(r.values[k])}`).join(", ")}</title><rect x="${cx - slot / 2}" y="${top}" width="${slot}" height="${h - top}" fill="transparent"/>` +
-        set.map(([k, c], j) => { const v = r.values[k], bh = (ph * v) / max, x = cx - (bw * set.length) / 2 + j * bw; return `<rect x="${x}" y="${top + ph - bh}" width="${bw - 2}" height="${bh}" fill="${c}"/><text x="${x + bw / 2 - 1}" y="${top + ph - bh - 5}" text-anchor="middle" fill="${c}" class="${fmt(v).length > 3 && bw < 30 ? "sm" : ""}">${fmt(v)}</text>`; }).join("") +
+        set.map(([k, c], j) => { const v = r.values[k], bh = (ph * v) / max, x = cx - (bw * set.length) / 2 + j * bw; return `<rect x="${x}" y="${top + ph - bh}" width="${bw - 2}" height="${bh}" fill="${c}"/>${ui.data.layout.chartValues ? `<text x="${x + bw / 2 - 1}" y="${top + ph - bh - 5}" text-anchor="middle" fill="${c}" class="${fmt(v).length > 3 && bw < 30 ? "sm" : ""}">${fmt(v)}</text>` : ""}`; }).join("") +
         wrap(nameOf(r.label)).map((t, j) => `<text x="${cx}" y="${top + ph + 18 + j * 14}" text-anchor="middle">${esc(t)}</text>`).join("") + `</g>`;
     }).join("");
     return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Bar chart">${grid}${bars}</svg>`;
   }
 
+  const paint = (m) => (m ? `background:${m.color};color:${m.ink}` : `background:${ui.data.layout.headerColor};color:${ui.data.layout.headerInk}`);
+
   function renderFull() {
     const d = ui.data;
-    const cols = [...d.metrics.map((m) => [m.key, m.label, m.color]), ["reports", "Reports", "#434343"]];
+    const cols = [...d.metrics.map((m) => [m.key, m.label, paint(m)]), ...(d.layout.showReports ? [["reports", d.layout.labels.reports, paint()]] : [])];
     const val = (r, k) => (k === "reports" ? r.reports : r.values[k]);
     const rows = [...d.table];
     const s = ui.sortTable;
     if (s) rows.sort((a, b) => s.dir * (s.key === "label" ? a.label.localeCompare(b.label) : val(a, s.key) - val(b, s.key)));
     const arrow = (k) => (s && s.key === k ? (s.dir > 0 ? " ▲" : " ▼") : "");
     const box = $r("[data-full]");
-    box.innerHTML = `<table class="rt-grid"><thead><tr><th data-sort="label" style="background:#434343">${esc(d.groupLabel)}${arrow("label")}</th>${cols.map(([k, l, c]) => `<th class="n" data-sort="${k}" style="background:${c}">${esc(l)}${arrow(k)}</th>`).join("")}</tr></thead>
+    box.innerHTML = `<table class="rt-grid"><thead><tr><th data-sort="label" style="${paint()}">${esc(d.groupLabel)}${arrow("label")}</th>${cols.map(([k, l, c]) => `<th class="n" data-sort="${k}" style="${c}">${esc(l)}${arrow(k)}</th>`).join("")}</tr></thead>
       <tbody>${rows.map((r) => `<tr ${pick(r)}><td>${esc(nameOf(r.label))}</td>${cols.map(([k]) => `<td class="n ${val(r, k) ? "" : "zero"}">${fmt(val(r, k))}</td>`).join("")}</tr>`).join("")}</tbody>
       <tfoot><tr><td>${esc(d.layout.total)}</td>${cols.map(([k]) => `<td class="n">${fmt(k === "reports" ? d.reports : d.totals[k])}</td>`).join("")}</tr></tfoot></table>`;
     box.querySelectorAll("[data-sort]").forEach((th) => (th.onclick = () => {
@@ -310,7 +343,7 @@
   async function drawMap() {
     const box = $r("[data-map]");
     try {
-      ui.map ||= await (await fetch("./world-map.json?v=2")).json();
+      worldMap ||= await (await fetch("./world-map.json?v=2")).json();
     } catch {
       box.innerHTML = `<p class="muted">The map could not be loaded.</p>`;
       return;
@@ -319,7 +352,7 @@
     const d = ui.data, key = d.metric, k = d.mapKey, label = metric(key).label;
     const by = new Map();
     for (const m of d.map) if (m.shape && (!by.has(m.shape) || m.values[key] > by.get(m.shape).values[key])) by.set(m.shape, m);
-    const shapes = new Map(ui.map.map((s) => [s.n, s]));
+    const shapes = new Map(worldMap.map((s) => [s.n, s]));
     const canPick = d.options.country.length > 0;
     const chosen = d.selected.country && d.map.find((m) => m.country === d.selected.country);
     const view = k.views[ui.view] ? ui.view : "World";
@@ -343,13 +376,13 @@
 
     const land = [], marks = [];
     let dots = false;
-    for (const s of ui.map) {
+    for (const s of worldMap) {
       const m = by.get(s.n);
       if (!m) {
         if (s.d) land.push(`<path d="${s.d}" fill="${k.none}" data-tip="${esc(s.n)}: no reports"/>`);
         continue;
       }
-      const small = !s.d || Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]) < unit * 16;
+      const small = !s.d || k.dots && Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]) < unit * 16;
       if (small) dots = true;
       marks.push(`<g data-tip="${esc(describe(m))}" ${canPick ? `data-country="${esc(m.country)}"` : ""} class="${chosen === m ? "on" : ""}">${s.d ? `<path d="${s.d}" fill="${m.color}"/>` : ""}${small ? `<circle cx="${s.p[0]}" cy="${s.p[1]}" r="${unit * 5}" fill="${m.color}"/>` : ""}</g>`);
     }
@@ -360,15 +393,15 @@
     const when = d.period.id === "all" ? "all time" : d.period.label;
 
     box.innerHTML = `
-      <div class="rt-views" role="group" aria-label="Map area">${Object.keys(k.views).map((v) => `<button class="${v === view ? "on" : ""}" data-view="${esc(v)}" aria-pressed="${v === view}">${esc(v)}</button>`).join("")}</div>
+      ${d.layout.showMapViews ? `<div class="rt-views" role="group" aria-label="Map area">${Object.keys(k.views).map((v) => `<button class="${v === view ? "on" : ""}" data-view="${esc(v)}" aria-pressed="${v === view}">${esc(v)}</button>`).join("")}</div>` : ""}
       <div class="rt-canvas"><svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Map of ${esc(label)} by country">${land.join("")}${marks.join("")}</svg>
         <div class="rt-tip" data-readout>${esc(hint)}</div></div>
-      <div class="rt-key">
+      ${k.legend ? `<div class="rt-key">
         <strong>What the colors mean</strong>
-        <span>${esc(label)} per country (${esc(when)}).${k.bands.length > 1 ? " Darker green means a higher number." : ""}</span>
+        <span>${esc(label)} per country (${esc(when)}).${k.bands.length > 1 ? k.shade ? ` Darker ${k.shade} means a higher number.` : " The colors run from the lowest to the highest range." : ""}</span>
         <ul>${k.bands.map((b) => swatch(b.color, b.label)).join("")}${swatch(k.zero, `Has reports, but 0 ${label.toLowerCase()}`)}${swatch(k.none, "No reports")}${dots ? `<li><i class="dot"></i>A dot marks a small country</li>` : ""}</ul>
-      </div>
-      ${listed.length ? `<div class="rt-places"><strong>${fmt(listed.length)} ${listed.length === 1 ? "country" : "countries"} with reports</strong><div>${listed.map((m) => `<button data-country="${esc(m.country)}" title="${esc(describe(m))}" ${canPick ? "" : "disabled"} class="${chosen === m ? "on" : ""}"><i style="background:${m.color}"></i>${esc(m.country)} <b>${fmt(m.values[key])}</b></button>`).join("")}</div></div>` : d.reports ? `<p class="muted">No country is recorded for these reports.</p>` : ""}
+      </div>` : ""}
+      ${listed.length && !d.layout.showMapList ? "" : listed.length ? `<div class="rt-places"><strong>${fmt(listed.length)} ${listed.length === 1 ? "country" : "countries"} with reports</strong><div>${listed.map((m) => `<button data-country="${esc(m.country)}" title="${esc(describe(m))}" ${canPick ? "" : "disabled"} class="${chosen === m ? "on" : ""}"><i style="background:${m.color}"></i>${esc(m.country)} <b>${fmt(m.values[key])}</b></button>`).join("")}</div></div>` : d.reports ? `<p class="muted">No country is recorded for these reports.</p>` : ""}
       ${lost.length ? `<p class="muted">Not shown on the map because the place was not recognized: ${esc(lost.join(", "))}.</p>` : ""}
       ${others.length ? `<p class="rt-others">${fmt(others.length)}${listed.length ? " more" : ""} ${others.length === 1 ? "country has" : "countries have"} reports outside ${esc(d.period.label)}: ${esc(others.slice(0, 8).join(", "))}${others.length > 8 ? ` and ${fmt(others.length - 8)} more` : ""}. <button class="ghost" data-alltime>Show All-Time</button></p>` : ""}`;
 
@@ -394,11 +427,13 @@
   function renderSheet() {
     const d = ui.data;
     const body = $r("[data-body]");
-    if (!$r("[data-rows]")) {
-      const head = (k, l, c, n) => `<th class="${n ? "n" : ""}" style="background:${c}"><button data-sort="${k}">${esc(l)}<span></span></button></th>`;
+    const shape = JSON.stringify([textCols, d.metrics, d.layout]);
+    if (!$r("[data-rows]") || body.dataset.shape !== shape) {
+      body.dataset.shape = shape;
+      const head = (k, l, c, n) => `<th class="${n ? "n" : ""}" style="${c}"><button data-sort="${k}">${esc(l)}<span></span></button></th>`;
       const filter = (k, l, n) => `<th><input size="4" data-col="${k}" aria-label="Filter ${esc(l)}" placeholder="${n ? ">0" : "Filter"}" title="${n ? "Examples: 10 (10 or more), >5, <5, =0, 5-20" : "Show rows containing this text"}" value="${esc(ui.query.columns[k] || "")}" /></th>`;
-      body.innerHTML = `<p class="muted">Type under a heading to filter that column. For numbers use 10 (10 or more), &gt;5, &lt;5, =0, or 5-20. Click a heading to sort, a total above to show only reports that have it, or a row to open the report.</p>
-        <div class="rt-scroll tall"><table class="rt-grid rt-rows"><thead><tr><th class="idx" style="background:#434343">#</th>${textCols.map(([k, l]) => head(k, l, "#434343")).join("")}${countCols.map((k) => head(k, metric(k).label, metric(k).color, true)).join("")}</tr>
+      body.innerHTML = `<p class="muted ${d.layout.showHints ? "" : "hidden"}">Type under a heading to filter that column. For numbers use 10 (10 or more), &gt;5, &lt;5, =0, or 5-20. Click a heading to sort, a total above to show only reports that have it, or a row to open the report.</p>
+        <div class="rt-scroll tall"><table class="rt-grid rt-rows"><thead><tr><th class="idx" style="${paint()}">#</th>${textCols.map(([k, l]) => head(k, l, paint())).join("")}${countCols.map((k) => head(k, metric(k).label, paint(metric(k)), true)).join("")}</tr>
         <tr class="rt-filter-row"><th></th>${textCols.map(([k, l]) => filter(k, l)).join("")}${countCols.map((k) => filter(k, metric(k).label, true)).join("")}</tr></thead><tbody data-rows></tbody><tfoot data-foot></tfoot></table></div><div class="rt-more" data-more></div>`;
       body.querySelectorAll("[data-col]").forEach((i) => (i.oninput = () => { ui.query.columns[i.dataset.col] = i.value; later(); }));
       body.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
@@ -414,9 +449,10 @@
       if (v === undefined) return `<td class="n zero"></td>`;
       return r.omitted.includes(k) ? `<td class="n omitted" title="Not added to the total because more direct reports cover this place and quarter">${fmt(v)}</td>` : `<td class="n ${v ? "" : "zero"}">${fmt(v)}</td>`;
     };
-    $r("[data-rows]").innerHTML = d.sheet.slice(0, ui.limit).map((r, i) => `<tr data-open="${esc(r.id)}" tabindex="0"><td class="idx">${i + 1}</td>${textCols.map(([k]) => `<td class="${k === "date" || k === "contact" ? "nowrap" : ""}">${esc(k === "date" && /^\d{4}-/.test(r.date) ? dateText(r.date) : r[k])}</td>`).join("")}${countCols.map((k) => cell(r, k)).join("")}</tr>`).join("") ||
+    $r("[data-rows]").innerHTML = d.sheet.slice(0, ui.limit).map((r, i) => `<tr ${preview ? "" : `data-open="${esc(r.id)}" tabindex="0"`}><td class="idx">${i + 1}</td>${textCols.map(([k]) => `<td class="${k === "date" || k === "contact" ? "nowrap" : ""}">${esc(k === "date" && /^\d{4}-/.test(r.date) ? dateText(r.date) : r[k])}</td>`).join("")}${countCols.map((k) => cell(r, k)).join("")}</tr>`).join("") ||
       `<tr><td colspan="${textCols.length + countCols.length + 1}" class="rt-empty">No reports found for the selected filters.</td></tr>`;
-    $r("[data-foot]").innerHTML = `<tr><td></td><td>${esc(d.layout.total)}</td><td>${fmt(d.reports)} reports</td><td>${fmt(d.totals.continents)}</td><td>${fmt(d.totals.regions)}</td><td>${fmt(d.totals.countries)}</td><td></td><td>${fmt(d.totals.churches)}</td><td></td><td></td>${countCols.map((k) => `<td class="n">${fmt(d.totals[k])}</td>`).join("")}</tr>`;
+    const foot = { role: `${fmt(d.reports)} reports`, continent: fmt(d.totals.continents), region: fmt(d.totals.regions), country: fmt(d.totals.countries), church: fmt(d.totals.churches) };
+    $r("[data-foot]").innerHTML = `<tr><td></td>${textCols.map(([k], i) => `<td>${esc(i ? foot[k] || "" : d.layout.total)}</td>`).join("")}${countCols.map((k) => `<td class="n">${fmt(d.totals[k])}</td>`).join("")}</tr>`;
     $r("[data-more]").innerHTML = d.sheet.length > ui.limit ? `<button class="ghost">Show more (${fmt(ui.limit)} of ${fmt(d.sheet.length)})</button>` : "";
     const more = $r("[data-more] button");
     if (more) more.onclick = () => { ui.limit += 500; renderSheet(); };
@@ -441,11 +477,12 @@
     return `<div class="rs-tabs rt-tabs" role="tablist">${[["summary", "Totals report"], ["sheet", "Report sheet"], ["list", "Manage reports"]].map(([k, l]) => `<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>`;
   }
   function bindTabs(root) {
-    root.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { ui.tab = b.dataset.tab; loadPage(); }));
+    root.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { ui.tab = b.dataset.tab; ui.picked = true; loadPage(); }));
   }
 
-  window.reportTotals = {
+  return {
     get tab() { return ui.tab; },
+    settingsSaved() { if (ui.tab === "list" && !ui.picked) ui.tab = "summary"; },
     addTabs(panel) {
       panel.querySelector(".page-head").insertAdjacentHTML("afterend", tabs());
       bindTabs(panel);
@@ -461,8 +498,22 @@
         return;
       }
       if (!ui.root.isConnected || !ui.data) return;
+      if (ui.tab === "list") return loadPage();
+      panel.querySelector(".rt-tabs").outerHTML = tabs();
+      bindTabs(panel);
+      shell();
+      render();
+    },
+    async show(root) {
+      ui.root = root;
+      await load();
+      if (!root.isConnected) return;
       shell();
       render();
     },
   };
+  }
+
+  window.reportTotals = create();
+  window.reportTotals.preview = (root, options) => create(options).show(root);
 })();

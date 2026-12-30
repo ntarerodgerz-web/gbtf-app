@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AppError } from "./errors.js";
 import { canonicalCountry, regionForArea, regionForCountry } from "./geography.js";
 import { inWorld, prisma } from "./prisma.js";
+import { checkTotals, defaultTotalsSettings, inheritedTotals, totalsSchema, totalsTokens } from "./totalsSettings.js";
 
 const KEY = "reports.settings";
 
@@ -146,6 +147,7 @@ const schema = z.object({
     allowCsv: z.boolean(),
     translateExports: z.boolean(),
   }),
+  totals: totalsSchema,
 });
 
 export type ReportSettings = z.infer<typeof schema>;
@@ -280,6 +282,7 @@ export const defaultReportSettings: ReportSettings = {
     allowCsv: true,
     translateExports: true,
   },
+  totals: defaultTotalsSettings,
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -304,12 +307,13 @@ function checkTemplate(value: string, allowed: string[], name: string, needOne =
 
 export const fillTemplate = (value: string, vars: Record<string, string>) => value.replace(/\{(\w+)\}/g, (whole, key: string) => vars[key] ?? whole);
 
-const sectionNames: Record<string, string> = { naming: "File naming", headings: "Headings", senders: "Senders", periods: "Periods", areas: "Areas", sources: "Sources" };
+const sectionNames: Record<string, string> = { naming: "File naming", headings: "Headings", senders: "Senders", periods: "Periods", areas: "Areas", sources: "Sources", totals: "Totals Report" };
 const readable = (part: string) =>
   /^[A-Z_]+$/.test(part) ? defaultReportSettings.headings.reportTitles[part as keyof ReportSettings["headings"]["reportTitles"]] ?? part : part.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 
 export function parseReportSettings(input: unknown): ReportSettings {
-  const result = schema.safeParse(merge(defaultReportSettings, input));
+  const given = isObject(input) && !input.totals && isObject(input.headings) ? { ...input, totals: inheritedTotals(input.headings) } : input;
+  const result = schema.safeParse(merge(defaultReportSettings, given));
   if (!result.success) {
     const issue = result.error.issues[0];
     const [section, ...rest] = issue.path.map((part) => (typeof part === "number" ? `row ${part + 1}` : String(part)));
@@ -353,6 +357,11 @@ export function parseReportSettings(input: unknown): ReportSettings {
     if (source.enabled && !source.columns.some((column) => column.enabled)) fail(`Choose at least one column for ${source.label}.`);
   }
   if (!sources.allowPdf && !sources.allowCsv) fail("Allow PDF or CSV downloads, or both.");
+
+  const { totals } = settings;
+  for (const key of ["chart", "ranked", "full"] as const) checkTemplate(totals.headings[key], totalsTokens, "Totals Report heading", false);
+  const problem = checkTotals(totals);
+  if (problem) fail(problem);
   return settings;
 }
 

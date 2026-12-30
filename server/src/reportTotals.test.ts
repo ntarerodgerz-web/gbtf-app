@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mapBands, mapColor, mapColors, shapeFor } from "./lib/worldMap.js";
 import test from "node:test";
-import { defaultReportSettings, sourceKinds, type SourceKind } from "./lib/reportSettings.js";
+import { totalsCsv, totalsFile, totalsPdf } from "./lib/reportTotalsExport.js";
+import { defaultReportSettings, parseReportSettings, sourceKinds, type SourceKind } from "./lib/reportSettings.js";
 import { buildTotals, numberTest, tally, toTotalsRow, withoutOverlap, type TotalsRow } from "./lib/reportTotals.js";
 
 const day = (value: string) => +new Date(`${value}T00:00:00Z`);
@@ -15,7 +16,9 @@ const row = (type: SourceKind, extra: Partial<TotalsRow> = {}): TotalsRow => {
     continent: "Africa", region: "East & Central Africa", country: "Uganda", person: "Ann Lee", church: "", coursesCovered: "", contact: "", values: {}, ...extra,
   };
 };
-const context = { settings: defaultReportSettings, types: [...sourceKinds], level: "all" as const, places: [], home: "All countries", now: new Date("2026-12-20") };
+// Most checks look at the current quarter.
+const quarterly = { ...defaultReportSettings, totals: { ...defaultReportSettings.totals, screen: { ...defaultReportSettings.totals.screen, period: "default" as const } } };
+const context = { settings: quarterly, types: [...sourceKinds], level: "all" as const, places: [], home: "All countries", now: new Date("2026-12-20") };
 
 const rows = [
   row("CHURCH_PLANTER_MONTHLY", { church: "Grace", values: { saved: 10, baptized: 4 } }),
@@ -89,4 +92,35 @@ test("map colors split totals into ranges", () => {
   const all = buildTotals([...rows, away], { period: "all" }, context);
   assert.deepEqual(all.mapKey.elsewhere, []);
   assert.equal(all.map.find((item) => item.country === "Argentina")!.color, mapColors.zero);
+});
+
+test("totals report settings shape the report and its downloads", async () => {
+  const base = defaultReportSettings.totals;
+  assert.equal(buildTotals(rows, {}, { ...context, settings: defaultReportSettings }).period.id, "all");
+  assert.equal(parseReportSettings({ headings: { accent: "#112233", footer: "Old" } }).totals.accent, "#112233");
+  const settings = parseReportSettings({
+    totals: {
+      title: "MY REPORT",
+      metrics: [{ key: "students", label: "Learners", color: "#FFFF00", enabled: true }, { key: "baptized", label: "Baptisms", color: "#000000", enabled: false }],
+      groups: { region: "Zone" },
+      sort: "name",
+      map: { palette: "custom", low: "#FFFFFF", high: "#000000", zero: "#FF0000" },
+      sheet: [{ key: "contact", label: "Contact", enabled: false }],
+      screen: { group: "region", metric: "students" },
+      pdf: { metric: "follow", orientation: "portrait", mapView: "Africa", showPageNumbers: true, fileWord: "Mine" },
+      csv: { showHeader: false, separator: "semicolon" },
+    },
+  });
+  const data = buildTotals(rows, {}, { ...context, settings });
+  assert.equal(data.title, "MY REPORT");
+  assert.deepEqual([data.group, data.groupLabel, data.metric, data.metrics[0].ink, data.metrics.length], ["region", "Zone", "students", "#222222", base.metrics.length - 1]);
+  assert.deepEqual(data.table.map((row) => row.label), ["East & Central Africa", "Southern Africa"]);
+  assert.equal(data.chart.title, "Learners by zone");
+  assert.equal(data.map.find((item) => item.country === "Malawi")!.color, "#FF0000");
+  assert.equal(buildTotals(rows, { metric: "saved" }, { ...context, settings }).chart.series.length, 1);
+  assert.ok(totalsCsv(data, settings, "summary").includes("Zone;Learners;Salvations"));
+  assert.ok(!totalsCsv(data, settings, "sheet").includes("Contact"));
+  assert.ok(totalsFile(data, settings, "summary").includes("Mine"));
+  assert.ok((await totalsPdf(data, settings)).length > 1000);
+  assert.throws(() => parseReportSettings({ totals: { metrics: [{ key: "saved", label: "S", color: "#000000", enabled: false }] } }), /hidden/);
 });

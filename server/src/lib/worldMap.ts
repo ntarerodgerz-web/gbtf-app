@@ -57,7 +57,7 @@ const greens = ["#B5E3B8", "#7CCB86", "#43AE5C", "#1F8A40", "#0B5A2A"];
 const num = (value: number) => value.toLocaleString("en-US");
 
 // Round steps that grow by multiples, so countries with small and large totals both stand out.
-export function mapBands(values: number[]): MapBand[] {
+export function mapBands(values: number[], palette: string[] = greens): MapBand[] {
   const top = Math.ceil(Math.max(0, ...values));
   if (top <= 0) return [];
   const ladder: number[] = [];
@@ -75,12 +75,12 @@ export function mapBands(values: number[]): MapBand[] {
   }
   return starts.map((from, i) => {
     const to = i < count - 1 ? starts[i + 1] - 1 : top;
-    return { from, to, color: greens[count === 1 ? 3 : Math.round((i * (greens.length - 1)) / (count - 1))], label: from === to ? num(from) : `${num(from)} – ${num(to)}` };
+    return { from, to, color: palette[count === 1 ? 3 : Math.round((i * (palette.length - 1)) / (count - 1))], label: from === to ? num(from) : `${num(from)} – ${num(to)}` };
   });
 }
 
-export function mapColor(value: number, bands: MapBand[]) {
-  if (value <= 0 || !bands.length) return mapColors.zero;
+export function mapColor(value: number, bands: MapBand[], zero = mapColors.zero) {
+  if (value <= 0 || !bands.length) return zero;
   return ([...bands].reverse().find((band) => value >= band.from) ?? bands[0]).color;
 }
 

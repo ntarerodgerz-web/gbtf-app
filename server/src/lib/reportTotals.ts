@@ -6,30 +6,14 @@ import { canonicalCountry, regionForArea } from "./geography.js";
 import { inDemoWorld } from "./prisma.js";
 import { hasFullDataAccess, reportScope } from "./reportAccess.js";
 import { applyRules, availableSources, inPeriod, loadEntries, periodParts, periodRange, scopeWhere, type Entry } from "./reportCompile.js";
-import { reportSettings, snapshotMetrics, sourceKinds, sourceMetrics, type ReportSettings, type SourceKind } from "./reportSettings.js";
+import { fillTemplate, reportSettings, snapshotMetrics, sourceKinds, sourceMetrics, type ReportSettings, type SourceKind } from "./reportSettings.js";
 import type { AccessClaims } from "./tokens.js";
-import { mapBands, mapColor, mapColors, mapViews, shapeFor } from "./worldMap.js";
+import { groupKeys, inkOn, metricKeys, paletteOf, totalsMetrics, type Group, type SheetColumn, type TotalsKey, type TotalsSettings } from "./totalsSettings.js";
+import { mapBands, mapColor, mapViews, shapeFor } from "./worldMap.js";
+
+export { groupOptions, totalsMetrics, type TotalsKey } from "./totalsSettings.js";
 
 const DAY = 86_400_000;
-export const TOTALS_TITLE = "GBTF CHURCH PLANTING REPORT";
-
-// The order follows the row of totals on the sheet.
-export const totalsMetrics = [
-  { key: "saved", label: "Salvations", color: "#38761D" },
-  { key: "baptized", label: "Baptisms", color: "#1C4587" },
-  { key: "churches", label: "Churches", color: "#B45F06" },
-  { key: "totalTrainers", label: "Total Trainers", color: "#674EA7", pair: "Trainers" },
-  { key: "newTrainers", label: "New Trainers", color: "#7F6BB8", pair: "Trainers" },
-  { key: "totalChurches", label: "Total Churches", color: "#A64D79", pair: "Churches/Planters" },
-  { key: "newChurches", label: "New Churches", color: "#B5658E", pair: "Churches/Planters" },
-  { key: "courses", label: "Total Courses Covered", color: "#0B6E7F" },
-  { key: "students", label: "Students", color: "#134F5C" },
-  { key: "countries", label: "Countries", color: "#434343" },
-  { key: "regions", label: "Regions", color: "#595959" },
-  { key: "continents", label: "Continents", color: "#6F6F6F" },
-] as const;
-export type TotalsKey = (typeof totalsMetrics)[number]["key"];
-const metricKeys = totalsMetrics.map((item) => item.key) as [TotalsKey, ...TotalsKey[]];
 const counted = ["saved", "baptized", "totalTrainers", "newTrainers", "totalChurches", "newChurches", "courses", "students"] as const;
 type Counted = (typeof counted)[number];
 
@@ -43,10 +27,6 @@ const roleNames: Record<SourceKind, string> = {
   REGIONAL_DIRECTOR: "Regional Director",
   CONTINENTAL_DIRECTOR: "Continent Director",
 };
-
-export const groupOptions = { country: "Country", region: "Region", continent: "Continent", church: "Church", person: "Planter / Reporter", quarter: "Quarter", month: "Month" } as const;
-type Group = keyof typeof groupOptions;
-const groupKeys = Object.keys(groupOptions) as [Group, ...Group[]];
 
 const textColumns = ["date", "role", "continent", "region", "country", "person", "church", "coursesCovered", "contact"] as const;
 const columnKeys = [...textColumns, ...counted] as [string, ...string[]];
@@ -340,12 +320,44 @@ function choices(rows: TotalsRow[], dimension: (typeof dimensions)[number]) {
   return [...found.values()].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
 }
 
+const chartPairs: TotalsKey[][] = [["saved", "baptized"], ["totalTrainers", "newTrainers"], ["totalChurches", "newChurches"]];
+
+function totalsLayout(look: TotalsSettings, dateFormat: string) {
+  const { screen, labels, groups } = look;
+  return {
+    ...screen,
+    // A change here makes an open report start again from the new defaults.
+    opens: [screen.tab, screen.period, screen.source, screen.group, screen.metric, screen.mapView].join("|"),
+    labels,
+    groups,
+    mapTitle: look.headings.map,
+    total: labels.total,
+    unspecified: labels.unspecified,
+    dateFormat,
+    showLogo: look.showLogo,
+    accent: look.accent,
+    accentInk: inkOn(look.accent),
+    logoColor: look.logoColor,
+    filterColor: look.filterColor,
+    filterInk: inkOn(look.filterColor),
+    filterBoxColor: look.filterBoxColor,
+    filterBoxInk: inkOn(look.filterBoxColor),
+    headerColor: look.headerColor,
+    headerInk: inkOn(look.headerColor),
+    chartColor: look.chartColor,
+    font: look.font,
+    stripes: look.stripes,
+    showReports: look.showReports,
+    chartValues: look.chart.values,
+  };
+}
+
 export type TotalsContext = { settings: ReportSettings; types: SourceKind[]; level: "all" | "region" | "country"; places: string[]; home: string; now?: Date };
 
 export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: TotalsContext) {
   const { settings, types, level } = context;
   const now = context.now ?? new Date();
-  const { periods, sources } = settings;
+  const { periods, sources, totals: look } = settings;
   const earliest = all.reduce((min, row) => Math.min(min, row.start), +now);
   const latest = all.reduce((max, row) => Math.max(max, row.start), 0);
   const options = periodChoices(periods, earliest, now);
@@ -353,14 +365,15 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
 
   let period: Period | undefined = options.find((item) => item.id === query.period);
   const everything: Period = { id: "all", label: "All-Time", kind: "all", from: earliest, to: all.reduce((max, row) => Math.max(max, row.end), latest || +now) };
-  if (query.period === "all") period = everything;
+  if ((query.period || look.screen.period) === "all") period = everything;
   else if (query.period === "custom" && custom && query.from && query.to) {
     const range = periodRange({ period: "custom", from: query.from, to: query.to });
     if (periods.maxCustomDays && (range.to - range.from) / DAY + 1 > periods.maxCustomDays) throw new AppError(400, "VALIDATION_ERROR", "This date range is too long. Choose a shorter period.");
     period = { id: "custom", label: `${query.from} - ${query.to}`, kind: "custom", ...range };
   }
   if (!period) {
-    const kind = periods.defaultKind === "custom" ? "quarter" : periods.defaultKind;
+    const wanted = look.screen.period === "default" || look.screen.period === "all" ? periods.defaultKind : look.screen.period;
+    const kind = wanted === "custom" ? "quarter" : wanted;
     const range = periodRange({ period: kind }, now, periods.yearStart, periods.openOn === "previous" ? -1 : 0);
     period = options.find((item) => item.kind === kind && item.from === range.from) ?? options.find((item) => item.kind !== "named") ?? everything;
     // Early in a new period there may be nothing to show yet, so open on the latest period with reports.
@@ -370,7 +383,8 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
   const chosenPeriod = period;
 
   const status = sources.lockStatus ? sources.status : (query.status ?? sources.status);
-  const source: SourceKind | "combined" = query.source && query.source !== "combined" && types.includes(query.source) ? query.source : "combined";
+  const asked = query.source ?? look.screen.source;
+  const source: SourceKind | "combined" = asked !== "combined" && types.includes(asked) ? asked : "combined";
   const base = all.filter(
     (row) =>
       (status === "all" || row.status === "APPROVED") &&
@@ -395,16 +409,48 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
 
   const { rows: used, skipped } = source === "combined" ? withoutOverlap(rows) : { rows, skipped: 0 };
   const groups = groupKeys.filter((group) => !(group === "continent" && level !== "all") && !(group === "region" && level === "country"));
-  const fallback: Group = selected.church || selected.person ? "month" : selected.country || level === "country" ? "church" : "country";
+  const usual: Group = groups.includes(look.screen.group) ? look.screen.group : "country";
+  const fallback: Group = selected.church || selected.person ? "month" : selected.country || level === "country" ? "church" : usual;
   const group = query.group && groups.includes(query.group) ? query.group : fallback;
-  const metric = query.metric ?? "saved";
-  const table = groupRows(used, group);
-  if (group !== "quarter" && group !== "month" && metric !== "saved") table.sort((a, b) => (!a.label ? 1 : !b.label ? -1 : 0) || b.values[metric] - a.values[metric]);
+  const metrics = look.metrics.filter((item) => item.enabled).map((item) => {
+    const known = totalsMetrics.find((m) => m.key === item.key)!;
+    return { key: known.key, label: item.label, color: item.color, ink: inkOn(item.color), pair: "pair" in known ? known.pair : "" };
+  });
+  const visible = (key: string | undefined): key is TotalsKey => metrics.some((item) => item.key === key);
+  const metric: TotalsKey = visible(query.metric) ? query.metric : look.screen.metric;
+  const pdfMetric: TotalsKey = visible(look.pdf.metric) ? look.pdf.metric : metric;
+  let table = groupRows(used, group);
+  if (look.hideEmpty) {
+    const figures = metrics.filter((item) => (counted as readonly string[]).includes(item.key));
+    if (figures.length) table = table.filter((row) => figures.some((item) => row.values[item.key] > 0));
+  }
+  if (group !== "quarter" && group !== "month") {
+    const blank = (a: { label: string }, b: { label: string }) => (!a.label ? 1 : !b.label ? -1 : 0);
+    if (look.sort === "name") table.sort((a, b) => blank(a, b) || a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
+    else if (look.sort === "reports") table.sort((a, b) => blank(a, b) || b.reports - a.reports);
+    else if (metric !== "saved") table.sort((a, b) => blank(a, b) || b.values[metric] - a.values[metric]);
+  }
 
   const byId = new Map(used.map((row, index) => [rows[index], row]));
   const places = groupRows(used.filter((row) => row.country), "country");
-  const bands = mapBands(places.map((row) => row.values[metric]));
-  const savedBands = mapBands(places.map((row) => row.values.saved));
+  const palette = paletteOf(look.map);
+  const bands = mapBands(places.map((row) => row.values[metric]), palette.colors);
+  const pdfBands = mapBands(places.map((row) => row.values[pdfMetric]), palette.colors);
+  const groupLabel = look.groups[group];
+  const chartFor = (key: TotalsKey) => {
+    const one = (k: TotalsKey) => metrics.find((item) => item.key === k)!;
+    const pair = look.chart.pairs ? chartPairs.find((p) => p.includes(key) && p.every(visible)) : undefined;
+    const series = pair
+      ? pair.map((k, i) => ({
+          key: k,
+          color: pair[0] === "saved" ? (i ? look.chart.second : look.chart.first) : i ? "#F1A208" : one(k).color,
+          label: k === "saved" || k === "baptized" ? look.chart[k] : one(k).label,
+        }))
+      : [{ key, color: one(key).color, label: one(key).label }];
+    const what = series.map((item) => one(item.key).label).join(" and ");
+    const fill = (text: string) => fillTemplate(text, { what, by: groupLabel.toLowerCase() });
+    return { what, series, title: fill(look.headings.chart), ranked: fill(look.headings.ranked), full: fill(look.headings.full) };
+  };
   // Countries that only reported outside the chosen period.
   const present = new Set(base.map((row) => keyOf(row.country)));
   const passes = columnFilter(query);
@@ -422,26 +468,31 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
           "country",
         ).filter((name) => !present.has(keyOf(name)));
   const filters = dimensions.map((dimension) => selected[dimension]).filter(Boolean);
-  const subtitle = [chosenPeriod.kind === "all" ? "" : chosenPeriod.label, ...filters, source === "combined" ? "" : sources.kinds[source].label].filter(Boolean).join(" | ") || "All-Time Report";
+  const subtitle = [chosenPeriod.kind === "all" ? "" : chosenPeriod.label, ...filters, source === "combined" ? "" : sources.kinds[source].label].filter(Boolean).join(" | ") || look.allTime;
 
   return {
-    title: TOTALS_TITLE,
+    title: look.title,
     subtitle,
     period: { id: chosenPeriod.id, label: chosenPeriod.label, kind: chosenPeriod.kind, from: iso(chosenPeriod.from), to: iso(chosenPeriod.to) },
     selected,
     source,
     status,
     group,
-    groupLabel: groupOptions[group],
+    groupLabel,
     metric,
     home: context.home,
-    metrics: totalsMetrics.map((item) => ({ ...item, pair: "pair" in item ? item.pair : "" })),
+    metrics,
+    chart: chartFor(metric),
+    pdfChart: { metric: pdfMetric, bands: pdfBands, ...chartFor(pdfMetric) },
+    columns: look.sheet.filter((item) => item.enabled).map((item) => ({ key: item.key as SheetColumn, label: item.label })),
+    counts: metrics.map((item) => item.key).filter((key) => (counted as readonly string[]).includes(key)),
+    layout: totalsLayout(look, periods.dateFormat),
     totals: tally(used),
     reports: rows.length,
     skipped,
     table: table.map(({ order: _order, ...row }) => row),
-    map: places.map((row) => ({ country: row.label, reports: row.reports, values: row.values, shape: shapeFor(row.country)?.n ?? "", color: mapColor(row.values[metric], bands) })),
-    mapKey: { bands, savedBands, ...mapColors, views: mapViews, elsewhere },
+    map: places.map((row) => ({ country: row.label, reports: row.reports, values: row.values, shape: shapeFor(row.country)?.n ?? "", color: mapColor(row.values[metric], bands, look.map.zero) })),
+    mapKey: { bands, none: look.map.none, zero: look.map.zero, shade: palette.name, dots: look.map.dots, legend: look.map.legend, views: mapViews, elsewhere },
     sheet: sortRows(rows, query).map((row) => ({
       id: row.id,
       date: dateText(row),
@@ -462,8 +513,8 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
       periods: options.map(({ id, label, kind }) => ({ id, label, kind })),
       custom,
       ...lists,
-      sources: [{ value: "combined", label: "All reports combined" }, ...types.map((value) => ({ value: value as string, label: sources.kinds[value].label }))],
-      groups: groups.map((value) => ({ value, label: groupOptions[value] })),
+      sources: [{ value: "combined", label: look.labels.combined }, ...types.map((value) => ({ value: value as string, label: sources.kinds[value].label }))],
+      groups: groups.map((value) => ({ value, label: look.groups[value] })),
       statusLocked: sources.lockStatus,
       pdf: sources.allowPdf,
       csv: sources.allowCsv,
@@ -484,13 +535,13 @@ export function forgetTotals() {
   cache.clear();
 }
 
-export async function reportTotals(auth: AccessClaims, query: TotalsQuery, fresh = false) {
+export async function reportTotals(auth: AccessClaims, query: TotalsQuery, fresh = false, override?: ReportSettings) {
   const scope = await reportScope(auth);
   if (!scope.canViewOthers || (scope.level !== "all" && scope.level !== "region" && scope.level !== "country")) {
     throw new AppError(403, "FORBIDDEN", "You do not have permission to view report totals.");
   }
   const level = scope.level;
-  const settings = await reportSettings();
+  const settings = override ?? (await reportSettings());
   const { sources, areas } = settings;
   const types = (availableSources(auth, scope) as SourceKind[]).filter((type) => sources.kinds[type].enabled);
   const channel: Prisma.ReportWhereInput = sources.channel === "both" || inDemoWorld() ? {} : sources.channel === "app" ? { userId: { not: null } } : { userId: null };

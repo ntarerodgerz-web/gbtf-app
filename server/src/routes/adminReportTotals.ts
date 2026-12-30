@@ -3,7 +3,8 @@ import { z } from "zod";
 import { writeAudit } from "../lib/audit.js";
 import { AppError } from "../lib/errors.js";
 import { nudgeAutoSync } from "../lib/jotformSync.js";
-import { approveAllBody, approveAllReports, countApprovable, reportScope } from "../lib/reportAccess.js";
+import { inDemoWorld } from "../lib/prisma.js";
+import { approveAllBody, approveAllReports, countApprovable, isPlatformAdmin, reportScope } from "../lib/reportAccess.js";
 import { countingNote, forgetTotals, reportTotals, totalsQuery, type Totals } from "../lib/reportTotals.js";
 import { totalsCsv, totalsFile, totalsPdf } from "../lib/reportTotalsExport.js";
 import type { AuthedRequest } from "../middleware/auth.js";
@@ -19,13 +20,12 @@ adminReportTotalsRouter.post("/", async (req: AuthedRequest, res, next) => {
     const { query, fresh } = body.parse(req.body ?? {});
     nudgeAutoSync();
     const { data, settings } = await reportTotals(req.auth!, query, fresh);
-    const { headings, periods } = settings;
     const approvable = await countApprovable(req.auth!, await reportScope(req.auth!), { id: { in: waitingIds(data) } });
     res.json({
       ...data,
       approvable,
-      note: data.source === "combined" ? countingNote : "",
-      layout: { accent: headings.accent, showLogo: headings.showLogo, total: headings.total, unspecified: headings.unspecified, dateFormat: periods.dateFormat },
+      note: data.source === "combined" && settings.totals.screen.showNote ? countingNote : "",
+      canCustomize: isPlatformAdmin(req.auth!) && !inDemoWorld(),
     });
   } catch (error) {
     next(error);

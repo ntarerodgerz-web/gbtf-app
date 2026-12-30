@@ -1,6 +1,6 @@
 // Report Settings page for the Super Admin. Relies on helpers in admin.js.
 (() => {
-  const tabs = [["naming", "File naming"], ["headings", "Headings and layout"], ["senders", "Senders"], ["periods", "Periods"], ["areas", "Areas"], ["sources", "Sources"], ["preview", "Preview"]];
+  const tabs = [["naming", "File naming"], ["headings", "Headings and layout"], ["senders", "Senders"], ["periods", "Periods"], ["areas", "Areas"], ["sources", "Sources"], ["totals", "Totals Report"], ["preview", "Preview"]];
   const typeNames = { CHURCH_PLANTER_MONTHLY: "Church planter", TRAINER_QUARTERLY: "Trainer", NATIONAL_COORDINATOR: "National coordinator", REGIONAL_DIRECTOR: "Regional director", CONTINENTAL_DIRECTOR: "Continent director", OTHER: "Other" };
   const periodNames = { month: "Monthly", quarter: "Quarterly", half: "Half-yearly", year: "Yearly", custom: "Custom dates" };
   const groupNames = { region: "Region", country: "Country", church: "Church", person: "Person", location: "Location", month: "Month", quarter: "Quarter" };
@@ -13,7 +13,7 @@
   const e = (value) => escapeHtml(value);
   const clone = (value) => JSON.parse(JSON.stringify(value));
 
-  let meta, draft, saved, tab, root, examples, timer, previewQuery = {}, preview = null, openSource = "";
+  let meta, draft, saved, tab, root, examples, timer, previewQuery = {}, preview = null, openSource = "", part = "look", trying = "summary", tryUrl = "";
 
   const get = (path) => path.split(".").reduce((node, key) => node[key], draft);
   const set = (path, value) => {
@@ -45,6 +45,211 @@
   const countries = (path, label) => `<div class="rs-wide rs-field"><span class="rs-label">${e(label)}</span>
     <div class="rs-chips">${get(path).map((name, index) => `<button type="button" class="rs-chip" data-remove="${path}" data-index="${index}" aria-label="Remove ${e(name)}">${e(name)} ×</button>`).join("") || '<span class="muted">None</span>'}</div>
     <div class="rs-inline"><input data-country="${path}" list="rsCountries" placeholder="Type a country" aria-label="Add a country: ${e(label)}" /><button type="button" class="ghost" data-add-country="${path}">Add</button></div></div>`;
+
+  // ---------- Totals Report ----------
+  const sectionNames = { chart: "Chart", map: "Map", ranked: "Ranked table", full: "Full table of all totals" };
+  const sizes = [["small", "Small"], ["medium", "Medium"], ["large", "Large"]];
+  const ink = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return (r * 299 + g * 587 + b * 114) / 1000 > 170 ? "#222222" : "#FFFFFF";
+  };
+  const paint = (hex) => `style="background:${e(hex)};color:${ink(hex)}"`;
+  const tint = (path, label, o = {}) => text(path, label, { ...o, type: "color" });
+  const checks = (...items) => `<div class="rs-checks">${items.join("")}</div>`;
+  const shownMetrics = (keep) => draft.totals.metrics.filter((m) => m.enabled || m.key === keep).map((m) => [m.key, m.label || meta.totals.metrics[m.key]]);
+  const mapAreas = () => meta.totals.areas.map((a) => [a, a === "World" ? "Whole world" : a]);
+  const mover = (path, index, count) => `<div class="actions"><button type="button" class="ghost" data-shift="${path}" data-index="${index}" data-by="-1" aria-label="Move up" ${index ? "" : "disabled"}>↑</button><button type="button" class="ghost" data-shift="${path}" data-index="${index}" data-by="1" aria-label="Move down" ${index < count - 1 ? "" : "disabled"}>↓</button></div>`;
+  const orderList = (path, names, o = {}) => get(path).map((item, i, list) => {
+    const p = `${path}.${i}`, name = names[item.key];
+    return `<div class="rs-col ${o.color ? "tint" : o.label ? "" : "line"}">${check(`${p}.enabled`, name)}` +
+      (o.label ? `<input data-path="${p}.label" maxlength="40" value="${e(item.label)}" aria-label="Name for ${e(name)}" />` : "") +
+      (o.color ? `<input type="color" data-path="${p}.color" value="${e(item.color)}" aria-label="Color for ${e(name)}" />` : "") + mover(path, i, list.length) + "</div>";
+  }).join("");
+
+  function sample() {
+    const t = draft.totals;
+    return `<div class="rs-sample ${t.font === "serif" ? "serif" : ""}" aria-label="Sample of the header">
+      <div class="top" ${paint(t.accent)}>${t.showLogo ? `<span ${paint(t.logoColor)}><img src="./logo.png" alt="" /></span>` : ""}<strong>${e(t.title)}</strong></div>
+      <div class="sub">${e(t.allTime)}</div>
+      <div class="bar" ${paint(t.filterColor)}><span ${paint(t.filterBoxColor)}>${e(t.labels.period)}</span><span ${paint(t.filterBoxColor)}>${e(t.groups.country)}</span><span ${paint(t.filterBoxColor)}>${e(t.labels.source)}</span></div>
+      <div class="tiles">${t.metrics.filter((m) => m.enabled).map((m) => `<span ${paint(m.color)}>${e(m.label)}</span>`).join("")}</div></div>`;
+  }
+  const sampleBox = () => `<div data-sample>${sample()}</div>`;
+
+  function swatches() {
+    const m = draft.totals.map;
+    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const a = rgb(m.low), b = rgb(m.high);
+    const list = meta.totals.palettes[m.palette] || [0, 1, 2, 3, 4].map((i) => `rgb(${a.map((v, c) => Math.round(v + ((b[c] - v) * i) / 4)).join(",")})`);
+    return list.map((c) => `<i style="background:${c}"></i>`).join("");
+  }
+
+  const totalParts = {
+    look() {
+      const t = "totals.";
+      return card("Header", "These settings apply to the Totals Report in Reports Management, both on screen and in downloads.", sampleBox() + grid(
+        text(t + "title", "Report title", { max: 80 }),
+        text(t + "allTime", "Subtitle for all time", { max: 60, hint: "Shown when no period or filter is chosen." }),
+        select(t + "font", "Font", [["sans", "Sans serif (Arial)"], ["serif", "Serif (Times)"]]),
+        check(t + "showLogo", "Show the GBTF logo"),
+      )) + card("Colors", "Text on a colored background turns dark or white automatically so it stays readable. Colors for each total are under Totals and labels.", grid(
+        tint(t + "accent", "Title bar"),
+        tint(t + "logoColor", "Behind the logo"),
+        tint(t + "filterColor", "Filter bar"),
+        tint(t + "filterBoxColor", "Filter boxes"),
+        tint(t + "headerColor", "Table headings"),
+        tint(t + "chartColor", "Chart background", { hint: "A light color works best." }),
+      ));
+    },
+    figures() {
+      const t = "totals.";
+      return card("Totals", "Choose which totals appear, what they are called, their colors, and their order. This applies on screen and in downloads.", sampleBox() + orderList(t + "metrics", meta.totals.metrics, { label: true, color: true })) +
+        card("Tables", "", grid(
+          select(t + "sort", "Row order", [["highest", "Highest first"], ["name", "A to Z"], ["reports", "Most reports first"]], { hint: "Months and quarters always stay in date order." }),
+          text(t + "labels.total", "Total row label", { max: 30 }),
+          text(t + "labels.unspecified", "Label for missing names", { max: 40 }),
+          text(t + "labels.reports", "Reports column label", { max: 30 }),
+          check(t + "showReports", "Show the Reports column"),
+          check(t + "stripes", "Shade every other row"),
+          check(t + "hideEmpty", "Hide rows where every figure is zero", { wide: true }),
+        )) +
+        card("Section headings", "{what} becomes the total being shown, such as Salvations and Baptisms. {by} becomes the grouping, such as country.", grid(
+          text(t + "headings.chart", "Chart heading", { max: 80 }),
+          text(t + "headings.ranked", "Ranked table heading", { max: 80 }),
+          text(t + "headings.full", "Full table heading", { max: 80 }),
+          text(t + "headings.map", "Map heading on screen", { max: 60 }),
+        )) +
+        card("Filter and grouping names", "", grid(
+          text(t + "labels.period", "Period", { max: 40 }),
+          ...Object.entries(meta.totals.groups).map(([key, name]) => text(`${t}groups.${key}`, name, { max: 40 })),
+          text(t + "labels.source", "Reports from", { max: 40 }),
+          text(t + "labels.combined", "Choice for all sources together", { max: 60 }),
+          text(t + "labels.status", "Status", { max: 40 }),
+        )) +
+        card("Report sheet columns", "The columns before the figures, on screen and in the CSV download.", orderList(t + "sheet", meta.totals.columns, { label: true }));
+    },
+    chart() {
+      const c = "totals.chart.", m = "totals.map.";
+      return card("Chart", "Other totals use their own color in the chart.", grid(
+        check(c + "pairs", "Show related totals side by side", { wide: true, hint: "Salvations with baptisms, and total trainers or churches with new ones." }),
+        tint(c + "first", "Salvations bar color"),
+        tint(c + "second", "Baptisms bar color"),
+        text(c + "saved", "Salvations legend label", { max: 30 }),
+        text(c + "baptized", "Baptisms legend label", { max: 30 }),
+        check(c + "values", "Show numbers above the bars", { wide: true }),
+      )) + card("Map", "", grid(
+        select(m + "palette", "Color scale", [...Object.keys(meta.totals.palettes).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), ["custom", "My own colors"]], { redraw: true }),
+        ...(draft.totals.map.palette === "custom" ? [tint(m + "low", "Lowest range"), tint(m + "high", "Highest range")] : []),
+      ) + `<div class="rs-swatches" data-swatches>${swatches()}</div>` + grid(
+        tint(m + "zero", "Countries with reports but a total of 0"),
+        tint(m + "none", "Countries with no reports"),
+        check(m + "legend", "Show what the colors mean"),
+        check(m + "dots", "Mark small countries with a dot"),
+      ));
+    },
+    screen() {
+      const s = "totals.screen.", now = draft.totals.screen;
+      const periods = ["month", "quarter", "half", "year"].filter((k) => draft.periods.kinds[k].enabled || k === now.period).map((k) => [k, periodNames[k]]);
+      const sources = Object.keys(draft.sources.kinds).filter((k) => draft.sources.kinds[k].enabled || k === now.source).map((k) => [k, draft.sources.kinds[k].label]);
+      return card("When the report opens", "", grid(
+        select(s + "tab", "Open on", [["summary", "Totals report"], ["sheet", "Report sheet"], ["list", "Manage reports"]]),
+        select(s + "period", "Period", [["all", "All-Time"], ["default", "Same as the Periods tab"], ...periods]),
+        select(s + "source", "Reports from", [["combined", draft.totals.labels.combined], ...sources]),
+        select(s + "group", "Group by", Object.entries(draft.totals.groups)),
+        select(s + "metric", "Total in the chart and map", shownMetrics(now.metric)),
+        select(s + "mapView", "Map area", mapAreas()),
+      )) + card("Sections", "Choose which parts appear and in what order.", orderList(s + "sections", sectionNames) + grid(
+        select(s + "chartSize", "Chart height", sizes),
+        number(s + "chartBars", "Most groups in the chart", 5, 100),
+        select(s + "mapSize", "Map height", sizes),
+        number(s + "sheetRows", "Report sheet rows shown at first", 50, 2000),
+      )) + card("Show on screen", "", checks(
+        check(s + "showMetrics", "Row of totals"),
+        check(s + "showDates", "Start and end dates"),
+        check(s + "showCount", "Number of reports"),
+        check(s + "showHints", "Help text"),
+        check(s + "showMapViews", "Continent buttons above the map"),
+        check(s + "showMapList", "List of countries below the map"),
+        check(s + "showNote", "Explanation of how totals are counted"),
+      ) + area(s + "note", "Your own note below the report", { max: 600, placeholder: "Optional" })) +
+        card("Filters", "The Period filter is always shown. A hidden filter reappears if someone clicks a bar, row, or country to use it.", checks(
+          ...Object.keys(now.filters).map((k) => check(`${s}filters.${k}`, draft.totals.groups[k] || draft.totals.labels[k])),
+        ));
+    },
+    pdf() {
+      const p = "totals.pdf.";
+      return card("Page", "", grid(
+        select(p + "pageSize", "Page size", [["A4", "A4"], ["LETTER", "US Letter"], ["A3", "A3"]]),
+        select(p + "orientation", "Orientation", [["landscape", "Landscape"], ["portrait", "Portrait"]]),
+      )) + card("What to include", "", checks(
+        check(p + "showDates", "Start and end dates"),
+        check(p + "showFilters", "Filter bar"),
+        check(p + "showMetrics", "Row of totals"),
+        check(p + "showChart", "Chart"),
+        check(p + "showRanked", "Ranked table"),
+        check(p + "showMap", "Map"),
+        check(p + "showFull", "Full table of all totals"),
+      )) + card("Chart and map", "", grid(
+        select(p + "metric", "Total shown", [["follow", "Whatever is selected on screen"], ...shownMetrics(draft.totals.pdf.metric)]),
+        number(p + "chartBars", "Most groups in the chart", 4, 30),
+        select(p + "mapView", "Map area", mapAreas()),
+        select(p + "mapSide", "Map position", [["right", "Right of the ranked table"], ["left", "Left of the ranked table"]]),
+      )) + card("Notes and footer", "", grid(
+        text(p + "footer", "Footer text", { max: 120, hint: "Leave empty to hide it." }),
+        check(p + "showFooterDate", "Show the date the report was created"),
+        check(p + "showPageNumbers", "Show page numbers"),
+        check(p + "showNote", "Explanation of how totals are counted"),
+        area(p + "note", "Your own note at the end", { max: 600, placeholder: "Optional", hint: "Also added to the CSV download." }),
+      )) + `<div class="actions"><button type="button" data-part="try" data-try="pdf">Preview the PDF</button></div>`;
+    },
+    csv() {
+      const c = "totals.csv.";
+      return card("CSV download", "", checks(
+        check(c + "showHeader", "Title, dates, and filters above the table"),
+        check(c + "showTotal", "Total row"),
+        check(c + "showNote", "Explanation of how totals are counted"),
+        check(c + "blankZeros", "Leave zeros blank"),
+      ) + grid(select(c + "separator", "Separate columns with", [["comma", "Comma ( , )"], ["semicolon", "Semicolon ( ; )"], ["tab", "Tab"]]))) +
+        card("File names", "These replace {document} in the compiled report pattern on the File naming tab.", grid(
+          text("totals.pdf.fileWord", "Document word for the totals report", { max: 32 }),
+          text("totals.pdf.sheetWord", "Document word for the report sheet", { max: 32 }),
+        ) + example("totals") + example("totalsSheet")) +
+        `<div class="actions"><button type="button" data-part="try" data-try="csv">Preview the CSV</button></div>`;
+    },
+    try() {
+      const kinds = [["summary", "On screen"], ["sheet", "Report sheet"], ["pdf", "PDF"], ["csv", "CSV"]];
+      return card("Preview", "Shows the Totals Report from live data using your current changes, before you save them.",
+        `<div class="rs-parts">${kinds.map(([id, label]) => `<button type="button" class="${trying === id ? "on" : ""}" aria-pressed="${trying === id}" data-part="try" data-try="${id}">${label}</button>`).join("")}</div><div id="rsTry"><p>Loading...</p></div>`);
+    },
+  };
+
+  const askTotals = (query, format, view = "summary") => api("/admin/report-settings/totals-preview", { method: "POST", raw: format !== "json", body: JSON.stringify({ settings: draft, query, format, view }) });
+  async function totalsFile(query, format, view) {
+    const response = await askTotals(query, format, view);
+    if (!response.ok) throw new Error((await response.json().catch(() => ({})))?.error?.message || "The file could not be created.");
+    return response;
+  }
+  async function loadTry() {
+    const box = $("rsTry");
+    if (!box) return;
+    if (tryUrl) { URL.revokeObjectURL(tryUrl); tryUrl = ""; }
+    try {
+      if (trying === "summary" || trying === "sheet") {
+        box.innerHTML = '<div class="rt">Loading...</div>';
+        await window.reportTotals.preview(box.firstChild, { tab: trying, load: (query) => askTotals(query, "json"), file: totalsFile });
+        return;
+      }
+      const response = await totalsFile({}, trying, "summary");
+      const blob = await response.blob();
+      if (!box.isConnected) return;
+      tryUrl = URL.createObjectURL(blob);
+      const name = serverFilename(response, `report.${trying}`);
+      const link = `<div class="actions"><a class="rs-download" href="${tryUrl}" download="${e(name)}">Download ${e(name)}</a></div>`;
+      box.innerHTML = link + (trying === "pdf" ? `<iframe class="rs-pdf" title="PDF preview" src="${tryUrl}"></iframe>` : `<pre class="rs-csv">${e(await blob.text())}</pre>`);
+    } catch (error) {
+      box.innerHTML = `<p class="error">${e(error.message)}</p>`;
+    }
+  }
 
   // ---------- tabs ----------
   const views = {
@@ -218,6 +423,11 @@
       ].join("");
     },
 
+    totals() {
+      const parts = [["look", "Title and colors"], ["figures", "Totals and labels"], ["chart", "Chart and map"], ["screen", "On screen"], ["pdf", "PDF download"], ["csv", "CSV and file names"], ["try", "Preview"]];
+      return `<div class="rs-parts" role="group" aria-label="Totals Report settings">${parts.map(([id, label]) => `<button type="button" class="${part === id ? "on" : ""}" aria-pressed="${part === id}" data-part="${id}">${label}</button>`).join("")}</div>` + totalParts[part]();
+    },
+
     preview() {
       const controls = preview
         ? `<div class="rs-grid">
@@ -312,10 +522,16 @@
     });
     $("rsBody").innerHTML = views[tab]();
     $("rsResetTab").classList.toggle("hidden", tab === "preview");
+    if (tab === "totals" && part === "try") loadTry();
   }
 
   function changed(redraw) {
     if (redraw) draw();
+    else if (tab === "totals") {
+      const s = root.querySelector("[data-sample]"), w = root.querySelector("[data-swatches]");
+      if (s) s.innerHTML = sample();
+      if (w) w.innerHTML = swatches();
+    }
     sync();
     refreshExamples();
   }
@@ -361,6 +577,7 @@
     draft = result.settings;
     saved = JSON.stringify(draft);
     examples = result.examples;
+    window.reportTotals?.settingsSaved?.();
     draw();
     sync();
     status(message);
@@ -374,6 +591,11 @@
     if (d.tab) {
       tab = d.tab;
       if (tab === "preview") { preview = null; previewQuery = {}; draw(); loadPreview(); } else draw();
+    } else if (d.part) {
+      part = d.part;
+      if (d.try) trying = d.try;
+      draw();
+      if (root.getBoundingClientRect().top < 0) root.scrollIntoView();
     } else if (d.token) {
       const input = root.querySelector(`[data-path="${d.for}"]`);
       const at = input.dataset.touched ? input.selectionStart : input.value.length;
@@ -439,6 +661,12 @@
     const node = event.target;
     if (!node.dataset.path) return;
     set(node.dataset.path, read(node));
+    if (node.dataset.path.startsWith("totals.metrics.") && node.type === "checkbox" && !node.checked) {
+      // Keep the opening choices on a total that is still shown.
+      const t = draft.totals, left = t.metrics.filter((m) => m.enabled).map((m) => m.key);
+      if (left.length && !left.includes(t.screen.metric)) t.screen.metric = left[0];
+      if (left.length && t.pdf.metric !== "follow" && !left.includes(t.pdf.metric)) t.pdf.metric = left[0];
+    }
     changed(node.hasAttribute("data-redraw") && (node.type === "checkbox" || node.tagName === "SELECT"));
   }
 
@@ -471,7 +699,10 @@
     draft = meta.settings;
     saved = JSON.stringify(draft);
     examples = meta.examples;
-    tab = "naming";
+    tab = window.reportSettingsTab || "naming";
+    window.reportSettingsTab = "";
+    part = "look";
+    trying = "summary";
     preview = null;
     openSource = "";
     const last = meta.lastChange ? ` Last changed ${meta.lastChange.at.slice(0, 10)}${meta.lastChange.by ? ` by ${meta.lastChange.by}` : ""}.` : "";
