@@ -22,6 +22,15 @@
       "resizeMode": "contain",
       "backgroundColor": "#9111FF"
     },
+    "ios": {
+      "bundleIdentifier": "com.gbtf.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "GBTF uses photos for trainer records, reports, events, and signatures.",
+        "NSLocationWhenInUseUsageDescription": "GBTF uses your location to fill in your country on forms."
+      }
+    },
     "android": {
       "package": "com.gbtf.app",
       "versionCode": 6,

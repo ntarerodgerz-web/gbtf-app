@@ -3,6 +3,21 @@ import { Image, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet,
 import { API_URL } from "../lib/api";
 import { colors } from "../theme";
 
+function SlideImage({ id, width }: { id: string; width: number }) {
+  const [uri, setUri] = useState(`${API_URL}/files/${id}/thumb`);
+  return (
+    <Image
+      source={{ uri }}
+      style={[styles.image, { width }]}
+      resizeMode="cover"
+      onError={() => {
+        const fallback = `${API_URL}/files/${id}`;
+        if (uri !== fallback) setUri(fallback);
+      }}
+    />
+  );
+}
+
 export function FeaturedSlider({ imageIds }: { imageIds?: string[] | null }) {
   const ids = imageIds?.filter(Boolean) ?? [];
   const windowWidth = useWindowDimensions().width;
@@ -49,12 +64,7 @@ export function FeaturedSlider({ imageIds }: { imageIds?: string[] | null }) {
         scrollEventThrottle={16}
       >
         {ids.map((id) => (
-          <Image
-            key={id}
-            source={{ uri: `${API_URL}/files/${id}/thumb` }}
-            style={[styles.image, { width: slideWidth }]}
-            resizeMode="cover"
-          />
+          <SlideImage key={id} id={id} width={slideWidth} />
         ))}
       </ScrollView>
       {ids.length > 1 ? (

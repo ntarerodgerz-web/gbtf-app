@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppHeader } from "./AppHeader";
 import { useLocaleStore } from "../store/locale";
 import { colors, spacing } from "../theme";
 
@@ -18,6 +19,7 @@ export function Screen({
   return (
     <View style={styles.brand}>
       <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+        <AppHeader />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.title, rtl && styles.rtl]}>{translate(title)}</Text>
           {subtitle ? <Text style={[styles.subtitle, rtl && styles.rtl]}>{translate(subtitle)}</Text> : null}

@@ -1,4 +1,6 @@
 import "dotenv/config";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 function required(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
@@ -6,6 +8,13 @@ function required(name: string, fallback?: string): string {
     throw new Error(`Missing environment variable ${name}`);
   }
   return value;
+}
+
+const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function resolveStorageDir() {
+  const configured = process.env.FILE_STORAGE_DIR ?? "./storage";
+  return path.isAbsolute(configured) ? configured : path.resolve(serverRoot, configured);
 }
 
 export const config = {
@@ -19,7 +28,7 @@ export const config = {
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
   jotformApiKey: process.env.JOTFORM_API_KEY ?? "",
   jotformSyncEnabled: process.env.JOTFORM_SYNC_ENABLED === "true",
-  fileStorageDir: process.env.FILE_STORAGE_DIR ?? "./storage",
+  fileStorageDir: resolveStorageDir(),
   translationProvider: process.env.TRANSLATION_PROVIDER ?? "",
   translationApiKey: process.env.TRANSLATION_API_KEY ?? "",
   translationApiUrl: process.env.TRANSLATION_API_URL ?? "",

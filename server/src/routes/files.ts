@@ -1,9 +1,9 @@
 import { Router } from "express";
 import multer from "multer";
-import { createReadStream } from "node:fs";
 import { optionalAuth, requireAuth, type AuthedRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
-import { saveUploadedFile, storedFilePath } from "../lib/files.js";
+import { saveUploadedFile } from "../lib/files.js";
+import { streamStoredFile } from "../lib/streamFile.js";
 import { AppError } from "../lib/errors.js";
 
 const upload = multer({
@@ -66,9 +66,7 @@ filesRouter.get("/:id/thumb", optionalAuth, async (req: AuthedRequest, res, next
       throw new AppError(401, "UNAUTHENTICATED", "Sign in is required.");
     }
     const key = file.thumbnailKey || file.storageKey;
-    res.setHeader("Content-Type", file.thumbnailKey ? "image/jpeg" : file.mimeType);
-    res.setHeader("Content-Disposition", `inline; filename="thumb-${file.originalName}"`);
-    createReadStream(storedFilePath(key)).pipe(res);
+    await streamStoredFile(res, key, file.thumbnailKey ? "image/jpeg" : file.mimeType, `thumb-${file.originalName}`);
   } catch (error) {
     next(error);
   }
@@ -93,9 +91,7 @@ filesRouter.get("/:id", optionalAuth, async (req: AuthedRequest, res, next) => {
     if (file.mimeType === "application/json" && !req.auth) {
       throw new AppError(401, "UNAUTHENTICATED", "Sign in is required.");
     }
-    res.setHeader("Content-Type", file.mimeType);
-    res.setHeader("Content-Disposition", `inline; filename="${file.originalName}"`);
-    createReadStream(storedFilePath(file.storageKey)).pipe(res);
+    await streamStoredFile(res, file.storageKey, file.mimeType, file.originalName);
   } catch (error) {
     next(error);
   }

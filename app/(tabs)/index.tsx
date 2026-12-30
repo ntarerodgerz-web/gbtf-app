@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { homeCards } from "../../src/content/catalog";
-import { LanguageSelector } from "../../src/components/LanguageSelector";
+import { AppHeader } from "../../src/components/AppHeader";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
 import { YoutubePlayer } from "../../src/components/YoutubePlayer";
 import { youtubeIdFromMedia } from "../../src/lib/youtube";
@@ -60,6 +60,8 @@ export default function HomeScreen() {
   const [original, setOriginal] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
+  const searchRef = useRef<TextInput>(null);
+  const params = useLocalSearchParams<{ search?: string }>();
   const canCountersign = Boolean(
     user?.roles.some((role) =>
       ["super_administrator", "africa_director", "regional_director", "national_coordinator"].includes(role),
@@ -141,15 +143,25 @@ export default function HomeScreen() {
 
   const welcome = (home?.posts ?? []).find((post) => post.title === "Welcome to the GBTF Digital Platform" || post.originalTitle === "Welcome to the GBTF Digital Platform");
 
+  useEffect(() => {
+    if (params.search !== "1") return;
+    const timer = setTimeout(() => searchRef.current?.focus(), 250);
+    return () => clearTimeout(timer);
+  }, [params.search]);
+
+  function focusSearch() {
+    searchRef.current?.focus();
+  }
+
   return (
     <View style={styles.brand}>
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <AppHeader onSearch={focusSearch} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <Image source={require("../../assets/gbtf-wordmark.jpg")} style={styles.wordmark} resizeMode="contain" />
         </View>
         <View style={styles.panel}>
-          <LanguageSelector />
           {welcome ? (
             <View style={styles.welcome}>
               <FeaturedSlider
@@ -164,6 +176,7 @@ export default function HomeScreen() {
             </View>
           ) : null}
           <TextInput
+            ref={searchRef}
             value={query}
             onChangeText={setQuery}
             placeholder={translate("Search public content")}

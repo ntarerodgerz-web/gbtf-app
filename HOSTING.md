@@ -25,6 +25,8 @@ Set these in the Hostinger Node.js dashboard. Do not commit them.
 - `JWT_REFRESH_SECRET`
 - `CORS_ORIGIN=*`
 - `FILE_STORAGE_DIR=./storage`
+
+Public demonstration photographs are stored in `server/media` and copied into the storage folder when the API starts, so sliding images stay available after a Hostinger deploy.
 - `SMTP_HOST=smtp.hostinger.com`
 - `SMTP_PORT=465`
 - `SMTP_SECURE=true`
