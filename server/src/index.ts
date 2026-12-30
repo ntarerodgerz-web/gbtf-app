@@ -8,7 +8,13 @@ import { ensureCmsDefaults } from "./lib/cms.js";
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 if (config.nodeEnv === "production") {
-  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["prisma", "migrate", "deploy"], {
+  const prismaBin = path.join(
+    serverRoot,
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "prisma.cmd" : "prisma",
+  );
+  execFileSync(prismaBin, ["migrate", "deploy"], {
     cwd: serverRoot,
     stdio: "inherit",
   });
