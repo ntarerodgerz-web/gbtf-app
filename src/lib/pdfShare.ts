@@ -2,6 +2,7 @@ import { Platform, Share } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { api } from "./api";
+import { shareFooter, withAppLink } from "./share";
 import { getStoredValue, setStoredValue } from "./storage";
 
 const FOLDER_KEY = "gbtf.downloadFolder";
@@ -91,7 +92,8 @@ export async function downloadExport(token: string, path: string, fallback: stri
 }
 
 // Browsers that cannot share files share or copy the totals as text.
-export async function shareExport(token: string, path: string, fallback: string, format: ExportFormat, summary: string) {
+export async function shareExport(token: string, path: string, fallback: string, format: ExportFormat, totals: string) {
+  const summary = withAppLink(totals);
   const { mime, uti } = fileTypes[format];
   const { buffer, filename } = await fetchFile(token, path, fallback);
   if (Platform.OS !== "web") {
@@ -103,7 +105,7 @@ export async function shareExport(token: string, path: string, fallback: string,
   const file = new File([buffer], filename, { type: mime });
   try {
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: filename });
+      await navigator.share({ files: [file], title: filename, text: shareFooter() });
       return "shared";
     }
     if (typeof navigator.share === "function") {

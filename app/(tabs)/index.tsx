@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -11,6 +11,7 @@ import { Dashboard, dashboardOnProfile, DemoBanner, PendingAgreements } from "..
 import { useDemoAccounts } from "../../src/components/DemoAccounts";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
 import { YoutubePlayer } from "../../src/components/YoutubePlayer";
+import { prepareShareText, shareContent } from "../../src/lib/share";
 import { youtubeIdFromMedia } from "../../src/lib/youtube";
 import { API_URL, api, type Dashboard as DashboardData } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
@@ -162,9 +163,7 @@ export default function HomeScreen() {
     router.push(href as never);
   }
 
-  async function shareItem(title: string, body: string) {
-    await Share.share({ title, message: `${title}\n\n${body}` });
-  }
+  useEffect(prepareShareText, [translate]);
 
   function renderPost(post: HomePost) {
     const title = original ? post.originalTitle : post.title;
@@ -183,7 +182,7 @@ export default function HomeScreen() {
           <Pressable onPress={open} hitSlop={8} accessibilityRole="button">
             <Text style={styles.link}>{translate("Read More")}</Text>
           </Pressable>
-          <Pressable onPress={() => shareItem(title, body)} hitSlop={8} style={styles.share} accessibilityRole="button">
+          <Pressable onPress={() => shareContent(title, body)} hitSlop={8} style={styles.share} accessibilityRole="button">
             <Ionicons name="share-social-outline" size={16} color={colors.muted} />
             <Text style={styles.shareText}>{translate("Share")}</Text>
           </Pressable>

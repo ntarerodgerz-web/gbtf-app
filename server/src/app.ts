@@ -9,6 +9,7 @@ import morgan from "morgan";
 import { config } from "./config.js";
 import { errorHandler } from "./middleware/error.js";
 import { demoWorld, setDemoCheck } from "./middleware/auth.js";
+import { appLinks, appTarget } from "./lib/appLinks.js";
 import { demoEnabled } from "./lib/demo.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { authRouter } from "./routes/auth.js";
@@ -80,6 +81,13 @@ export function createApp() {
   app.use("/admin/cms", adminCmsRouter);
   app.use("/admin/data", adminDataRouter);
   app.use("/admin/i18n", adminI18nRouter);
+  app.get("/get-app", async (req, res, next) => {
+    try {
+      res.set("Cache-Control", "no-store").redirect(302, appTarget(await appLinks(), req.get("user-agent") ?? ""));
+    } catch (error) {
+      next(error);
+    }
+  });
   app.use("/admin-ui", express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), "../admin")));
 
   const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../dist");

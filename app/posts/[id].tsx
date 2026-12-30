@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Image, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { rememberAnnouncement } from "../../src/components/AnnouncementPopup";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
 import { YoutubePlayer } from "../../src/components/YoutubePlayer";
 import { Button, Detail, Panel, StatusBadge, ui, useDirection } from "../../src/components/ReviewUi";
+import { prepareShareText, shareContent } from "../../src/lib/share";
 import { youtubeIdFromMedia } from "../../src/lib/youtube";
 import { API_URL, api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
@@ -107,6 +108,7 @@ export default function PublicPostScreen() {
   }, [id, language, token]);
 
   useTranslationsReady(refreshData);
+  useEffect(prepareShareText, [translate]);
 
   useEffect(() => {
     refreshData();
@@ -184,7 +186,7 @@ export default function PublicPostScreen() {
           />
         ) : null
       ) : (
-        <Pressable onPress={() => Share.share({ title, message: `${title}\n\n${body}` })}>
+        <Pressable onPress={() => shareContent(title, body)} accessibilityRole="button">
           <Text style={styles.link}>{translate("Share")}</Text>
         </Pressable>
       )}

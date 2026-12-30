@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AuthedRequest } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdminModule } from "../middleware/admin.js";
+import { appLinks, cleanPlayStoreUrl } from "../lib/appLinks.js";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { defaultHomeSections, ensureLanguages } from "../lib/languages.js";
@@ -107,7 +108,7 @@ adminI18nRouter.get("/home", async (_req, res, next) => {
     await ensureLanguages();
     const home = await prisma.systemSetting.findUnique({ where: { key: "app.home" } });
     const value = (home?.value ?? { sections: defaultHomeSections, website: "https://gbtfinafrica.com", social: [] }) as object;
-    res.json({ ...value, slideshow: slideshowSettings(value) });
+    res.json({ ...value, slideshow: slideshowSettings(value), links: await appLinks() });
   } catch (error) {
     next(error);
   }
@@ -116,7 +117,13 @@ adminI18nRouter.get("/home", async (_req, res, next) => {
 adminI18nRouter.put("/home", async (req: AuthedRequest, res, next) => {
   try {
     const current = ((await prisma.systemSetting.findUnique({ where: { key: "app.home" } }))?.value ?? {}) as Record<string, unknown>;
-    const merged = { ...current, ...z.record(z.string(), z.unknown()).parse(req.body) };
+    const changes = z.record(z.string(), z.unknown()).parse(req.body);
+    if ("playStoreUrl" in changes) {
+      const link = cleanPlayStoreUrl(changes.playStoreUrl);
+      if (changes.playStoreUrl && !link) throw new AppError(400, "VALIDATION_ERROR", "Enter a Google Play link that starts with https://play.google.com/");
+      changes.playStoreUrl = link;
+    }
+    const merged = { ...current, ...changes };
     const value = JSON.parse(JSON.stringify({ ...merged, slideshow: slideshowSettings(merged) }));
     const saved = await prisma.systemSetting.upsert({
       where: { key: "app.home" },

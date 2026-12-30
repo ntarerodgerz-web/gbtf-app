@@ -5,6 +5,7 @@ import { normalizeLanguage } from "../lib/languages.js";
 import { localize, translateObjectStrings, withTranslationBudget } from "../lib/translate.js";
 import { prisma } from "../lib/prisma.js";
 import { canSeeVisibility, localizeFormFields, publishedAppConfig } from "../lib/cms.js";
+import { appLinks } from "../lib/appLinks.js";
 import { AppError } from "../lib/errors.js";
 import { Prisma } from "@prisma/client";
 
@@ -32,8 +33,8 @@ catalogRouter.get("/pages", async (_req, res, next) => {
 
 catalogRouter.get("/app", optionalAuth, async (req: AuthedRequest, res, next) => {
   try {
-    const result = await withTranslationBudget(() => publishedAppConfig(req.auth ?? null, String(req.query.lang ?? "en")));
-    res.json({ ...result.value, translationPending: result.pending > 0 });
+    const [result, links] = await Promise.all([withTranslationBudget(() => publishedAppConfig(req.auth ?? null, String(req.query.lang ?? "en"))), appLinks()]);
+    res.json({ ...result.value, links, translationPending: result.pending > 0 });
   } catch (error) {
     next(error);
   }

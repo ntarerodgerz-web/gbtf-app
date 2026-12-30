@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import { normalizeLanguage } from "./languages.js";
+import { appLinks, documentLink, stampAppLink } from "./appLinks.js";
 import { prisma } from "./prisma.js";
 import type { Compiled } from "./reportCompile.js";
 import { translateShared, withTranslationBudget } from "./translate.js";
@@ -111,6 +112,8 @@ export function cell(value: string) {
 export async function compiledCsv(data: Compiled, code?: string) {
   const doc = await sheet(data, await exportLanguage(code, false));
   const lines = [[doc.title], ...(doc.note ? [[doc.note]] : []), ...doc.lines.map((line) => [line.label, line.value]), [], doc.header, ...doc.rows, doc.total, ...(doc.closing ? [[], [doc.closing]] : []), ...(doc.footer ? [[], [doc.footer]] : [])];
+  const links = await appLinks();
+  lines.push([], [links.name, documentLink(links)]);
   return `\ufeff${lines.map((line) => line.map(cell).join(",")).join("\r\n")}\r\n`;
 }
 
@@ -125,9 +128,9 @@ async function pdfSheet(data: Compiled, code?: string): Promise<Sheet> {
 }
 
 export async function compiledPdf(data: Compiled, code?: string) {
-  const content = await pdfSheet(data, code);
+  const [content, links] = await Promise.all([pdfSheet(data, code), appLinks()]);
   const { layout } = data;
-  const doc = new PDFDocument({ size: layout.pageSize, layout: content.header.length > 7 ? "landscape" : "portrait", margin: 50, info: { Title: content.title, Author: layout.organization } });
+  const doc = new PDFDocument({ size: layout.pageSize, layout: content.header.length > 7 ? "landscape" : "portrait", margin: 50, bufferPages: true, info: { Title: content.title, Author: layout.organization } });
   const done = new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
     doc.on("data", (chunk) => chunks.push(chunk as Buffer));
@@ -202,16 +205,18 @@ export async function compiledPdf(data: Compiled, code?: string) {
     y = doc.y;
   }
   if (!content.footer) {
+    stampAppLink(doc, links, safe);
     doc.end();
     return done;
   }
-  if (y + 40 > doc.page.height - 30) {
+  if (y + 40 > doc.page.height - 40) {
     doc.addPage();
     y = 40;
   }
   doc.page.margins.bottom = 0;
   doc.moveTo(left, y + 18).lineTo(left + width, y + 18).lineWidth(0.7).strokeColor("#E4E6EB").stroke();
   doc.font("Helvetica").fontSize(9).fillColor(muted).text(safe(content.footer), left, y + 26, { width, align: "center" });
+  stampAppLink(doc, links, safe);
   doc.end();
   return done;
 }

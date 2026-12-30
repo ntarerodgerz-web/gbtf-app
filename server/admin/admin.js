@@ -314,9 +314,12 @@ function queryString() {
 }
 
 async function shareRecord(module, id, summary) {
-  await api("/admin/data/share", { method: "POST", body: JSON.stringify({ module, id, summary }) });
-  if (navigator.share) await navigator.share({ title: "GBTF record", text: summary }).catch(() => undefined);
-  else await navigator.clipboard.writeText(summary);
+  const { summary: text } = await api("/admin/data/share", { method: "POST", body: JSON.stringify({ module, id, summary }) });
+  if (navigator.share) await navigator.share({ title: "GBTF App", text }).catch(() => undefined);
+  else {
+    await navigator.clipboard.writeText(text);
+    alert("Copied. Paste it where you want to share.");
+  }
 }
 
 function serverFilename(response, fallback) {
@@ -1422,12 +1425,14 @@ async function loadPublicAdmin(panel) {
     const home = await api("/admin/i18n/home");
     panel.innerHTML = `${pageHead("Website and Social Media Integrations", "Publish the official GBTF website and social links on the public home page.")}
       <label>Official website <input id="websiteUrl" value="${escapeHtml(home.website || "https://gbtfinafrica.com")}" /></label>
+      <label>Google Play link for shared content (optional) <input id="playStoreUrl" placeholder="https://play.google.com/store/apps/details?id=com.gbtf.app" value="${escapeHtml(home.playStoreUrl || "")}" /></label>
+      <p class="muted">${home.links?.playStore ? `Shared content includes ${escapeHtml(home.links.playStore)} and ${escapeHtml(home.links.web)}.` : `The Google Play listing for com.gbtf.app is not public yet, so shared content includes ${escapeHtml(home.links?.web || location.origin)}. The Google Play link is added automatically once the listing is public.`}</p>
       <label>Social links JSON <textarea id="socialJson" rows="6">${escapeHtml(JSON.stringify(home.social || [], null, 2))}</textarea></label>
-      <button id="saveIntegrations">Save links</button>`;
-    $("saveIntegrations").onclick = async () => {
-      await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ website: $("websiteUrl").value.trim(), social: JSON.parse($("socialJson").value || "[]") }) });
-      loadPage();
-    };
+      <button id="saveIntegrations">Save links</button><p id="linksMessage"></p>`;
+    $("saveIntegrations").onclick = () => attempt($("saveIntegrations"), $("linksMessage"), async () => {
+      await api("/admin/i18n/home", { method: "PUT", body: JSON.stringify({ website: $("websiteUrl").value.trim(), playStoreUrl: $("playStoreUrl").value.trim(), social: JSON.parse($("socialJson").value || "[]") }) });
+      await loadPage();
+    });
   }
 }
 

@@ -7,6 +7,7 @@ import { storedFilePath } from "./files.js";
 import { jotformAnswers } from "./jotformAnswers.js";
 import { defaultReportSettings, reportSettings, type ReportSettings } from "./reportSettings.js";
 import { safe } from "./reportExport.js";
+import { appLinks, stampAppLink } from "./appLinks.js";
 import { reportPdfName } from "./reportNames.js";
 
 type StrokePoint = { x: number; y: number };
@@ -179,7 +180,7 @@ export async function buildReportPdf(reportId: string) {
 
   const { naming, headings } = await reportSettings();
   const filename = reportPdfName(report, naming);
-  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: filename.replace(/\.pdf$/, ""), Author: headings.organization } });
+  const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true, info: { Title: filename.replace(/\.pdf$/, ""), Author: headings.organization } });
   const done = collect(doc);
   await addHeader(doc, headings.reportTitles[report.reportType] ?? "GBTF Report", headings);
 
@@ -267,6 +268,7 @@ export async function buildReportPdf(reportId: string) {
       caption: report.reportType === "TRAINER_QUARTERLY" ? `Class photo ${index + 1}` : `Image ${index + 1}`,
     })),
   );
+  stampAppLink(doc, await appLinks(), safe);
   doc.end();
   return { buffer: await done, filename };
 }
@@ -278,7 +280,7 @@ export async function buildContractPdf(contractId: string) {
   });
   if (!signed) return null;
 
-  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true });
   const done = collect(doc);
   await addHeader(doc, signed.version.template.title);
   doc.font("Helvetica").fontSize(10).fillColor("#1F1630").text(signed.version.body, { align: "left", lineGap: 3 });
@@ -315,6 +317,7 @@ export async function buildContractPdf(contractId: string) {
     );
   }
   addLabeledValue(doc, "Status", signed.status === "PENDING" ? "Pending representative signature" : "Complete");
+  stampAppLink(doc, await appLinks(), safe);
   doc.end();
   return { buffer: await done, filename: `gbtf-contract-${signed.id}.pdf` };
 }
@@ -322,7 +325,7 @@ export async function buildContractPdf(contractId: string) {
 export async function buildPaymentReceiptPdf(paymentId: string) {
   const payment = await prisma.paymentInitiation.findUnique({ where: { id: paymentId } });
   if (!payment) return null;
-  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true });
   const done = collect(doc);
   await addHeader(doc, "GBTF Payment Receipt");
   addTable(doc, [
@@ -350,6 +353,7 @@ export async function buildPaymentReceiptPdf(paymentId: string) {
   doc.y += 100;
   addLabeledValue(doc, "Funds receiver name", payment.receiverFirstName ? `${payment.receiverFirstName} ${payment.receiverLastName}` : "Pending");
   addLabeledValue(doc, "Funds receiver date", payment.receiverSignedAt ? formatDate(payment.receiverSignedAt) : "Pending");
+  stampAppLink(doc, await appLinks(), safe);
   doc.end();
   return { buffer: await done, filename: `gbtf-payment-receipt-${payment.uniquePaymentReference.replace(/[^a-zA-Z0-9._-]/g, "_")}.pdf` };
 }
@@ -360,7 +364,7 @@ export async function buildFaithPdf(acceptanceId: string) {
     include: { version: true },
   });
   if (!acceptance) return null;
-  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true });
   const done = collect(doc);
   await addHeader(doc, "GBTF Statement of Faith");
   doc.font("Helvetica").fontSize(10).fillColor("#1F1630").text(acceptance.version.body, { lineGap: 3 });
@@ -373,6 +377,7 @@ export async function buildFaithPdf(acceptanceId: string) {
   doc.moveDown();
   doc.font("Helvetica-Bold").fontSize(11).text("Signature");
   drawSignature(doc, await loadSignature(acceptance.signatureFileId), 50, doc.y + 6, 240, 90);
+  stampAppLink(doc, await appLinks(), safe);
   doc.end();
   return { buffer: await done, filename: `gbtf-statement-of-faith-${acceptance.id}.pdf` };
 }

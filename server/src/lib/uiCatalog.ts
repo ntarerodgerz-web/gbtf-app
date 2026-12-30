@@ -738,4 +738,8 @@ export const uiCatalog: [string, string][] = [
   ["Only waiting reports that match your search will be approved.", ""],
   ["Every report waiting for your review will be approved. Returned and rejected reports stay as they are.", ""],
   ["New reports arrived. Check the list and try again.", ""],
+  ["Shared from", "fr,sw,pt,ar"],
+  ["Download on Google Play", "fr,sw,pt,ar"],
+  ["Open online", "fr,sw,pt,ar"],
+  ["Copied. Paste it where you want to share.", "fr,sw,pt,ar"],
 ];

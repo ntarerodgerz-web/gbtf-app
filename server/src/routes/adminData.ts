@@ -14,6 +14,7 @@ import { reportFields } from "../lib/reportFields.js";
 import { exportFilename, importedAttachmentNames, namingRules, namesForFiles, namingSelect, reportPdfName } from "../lib/reportNames.js";
 import { reportPhotos, translateReportToEnglish } from "../lib/reportView.js";
 import { nudgeAutoSync } from "../lib/jotformSync.js";
+import { appLinks, shareFooter } from "../lib/appLinks.js";
 import { forgetTotals } from "../lib/reportTotals.js";
 import { adminReportTotalsRouter } from "./adminReportTotals.js";
 
@@ -907,7 +908,9 @@ adminDataRouter.post("/share", async (req: AuthedRequest, res, next) => {
       entityId: body.id,
       details: { summary: body.summary },
     });
-    res.json({ ok: true, summary: body.summary });
+    const post = body.module === "Announcement" ? await prisma.announcement.findUnique({ where: { id: body.id }, select: { title: true, body: true } }).catch(() => null) : null;
+    const content = post ? `${post.title}\n\n${post.body}`.trim() : body.summary;
+    res.json({ ok: true, summary: `${content}\n\n${shareFooter(await appLinks())}` });
   } catch (error) {
     next(error);
   }

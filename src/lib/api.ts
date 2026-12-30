@@ -1,7 +1,7 @@
 import { canQueuePath, enqueueRequest, listQueuedRequests, removeQueuedRequest } from "./offlineQueue";
 
 // Every copy of the app, including Expo sessions over USB or Wi-Fi, uses the one online server.
-const LIVE_API_URL = "https://app.gbtfinafrica.com";
+export const LIVE_API_URL = "https://app.gbtfinafrica.com";
 
 function resolveApiUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
@@ -190,6 +190,7 @@ export function pauseOfflineQueue(paused: boolean) {
 }
 
 export type AppConfig = {
+  links?: { name: string; web: string; playStore: string };
   slideshow?: Slideshow;
   theme: {
     organizationName: string;

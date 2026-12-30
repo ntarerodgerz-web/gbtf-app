@@ -2,6 +2,10 @@ type PhraseMap = Record<string, string>;
 
 export const phrasesMore: Record<string, PhraseMap> = {
   fr: {
+    "Shared from": "Partagé depuis",
+    "Download on Google Play": "Télécharger sur Google Play",
+    "Open online": "Ouvrir en ligne",
+    "Copied. Paste it where you want to share.": "Copié. Collez-le là où vous voulez le partager.",
     "GBTF App": "Application GBTF",
     "Role entered": "Rôle saisi",
     "GBTF user": "Utilisateur GBTF",
@@ -296,6 +300,10 @@ export const phrasesMore: Record<string, PhraseMap> = {
     "By creating an account you agree to the Privacy Policy and Terms of Use.": "En créant un compte, vous acceptez la politique de confidentialité et les conditions d'utilisation.",
   },
   sw: {
+    "Shared from": "Imeshirikiwa kutoka",
+    "Download on Google Play": "Pakua kwenye Google Play",
+    "Open online": "Fungua mtandaoni",
+    "Copied. Paste it where you want to share.": "Imenakiliwa. Ibandike mahali unapotaka kushiriki.",
     "GBTF App": "Programu ya GBTF",
     "Role entered": "Jukumu lililoandikwa",
     "GBTF user": "Mtumiaji wa GBTF",
@@ -707,6 +715,10 @@ export const phrasesMore: Record<string, PhraseMap> = {
     "By creating an account you agree to the Privacy Policy and Terms of Use.": "Kwa kufungua akaunti unakubali Sera ya faragha na Masharti ya matumizi.",
   },
   pt: {
+    "Shared from": "Partilhado a partir de",
+    "Download on Google Play": "Descarregar no Google Play",
+    "Open online": "Abrir online",
+    "Copied. Paste it where you want to share.": "Copiado. Cole onde quiser partilhar.",
     "GBTF App": "Aplicação GBTF",
     "Role entered": "Função introduzida",
     "GBTF user": "Utilizador GBTF",
@@ -1117,6 +1129,10 @@ export const phrasesMore: Record<string, PhraseMap> = {
     "By creating an account you agree to the Privacy Policy and Terms of Use.": "Ao criar uma conta, concorda com a Política de privacidade e os Termos de utilização.",
   },
   ar: {
+    "Shared from": "تمت المشاركة من",
+    "Download on Google Play": "التنزيل من Google Play",
+    "Open online": "الفتح عبر الإنترنت",
+    "Copied. Paste it where you want to share.": "تم النسخ. الصقه حيث تريد المشاركة.",
     "GBTF App": "تطبيق GBTF",
     "Role entered": "الدور المدخل",
     "GBTF user": "مستخدم GBTF",
