@@ -41,9 +41,12 @@
     const turn = ++ui.turn;
     ui.root?.classList.add("rt-busy");
     try {
+      const sent = clean();
       const data = await api("/admin/data/reports/totals", post("", { fresh }));
       if (turn !== ui.turn) return;
       ui.data = data;
+      // Approval applies to exactly what is on screen.
+      ui.shown = { ...sent, period: data.period.id, from: data.period.from, to: data.period.to, source: data.source, status: data.status };
       ui.limit = 200;
       Object.assign(ui.query, { period: data.period.id, from: data.period.from, to: data.period.to, source: data.source, status: data.status, ...data.selected });
       if (ui.root?.isConnected && $r("[data-error]")) {
@@ -82,6 +85,7 @@
         <input type="search" data-search placeholder="Search all reports" aria-label="Search all reports" value="${esc(ui.query.search || "")}" />
         <button class="ghost" data-reset>Clear filters</button>
         <button class="ghost" data-refresh>Refresh</button>
+        <button class="ghost hidden" data-approve-all></button>
         <span class="rs-gap"></span>
         <button data-export="pdf">Download PDF</button>
         <button class="ghost" data-export="csv">Download CSV</button>
@@ -125,6 +129,11 @@
       reload();
     }));
     ui.root.querySelectorAll("[data-export]").forEach((b) => (b.onclick = () => download(b)));
+    $r("[data-approve-all]").onclick = () => {
+      const d = ui.data, query = ui.shown;
+      const extra = [query.search && `Search: ${query.search}`, ...Object.entries(query.columns).map(([k, v]) => `${colName(k)}: ${v}`)].filter(Boolean);
+      approveAllReports("/admin/data/reports/totals/approve-all", d.approvable, [d.subtitle, ...extra].join(" | "), { query }, () => reload(true));
+    };
   }
 
   async function download(button) {
@@ -158,6 +167,9 @@
     $r('[data-export="pdf"]').classList.toggle("hidden", !o.pdf);
     $r('[data-export="csv"]').classList.toggle("hidden", !o.csv);
     ui.root.querySelectorAll("[data-export]").forEach((b) => (b.disabled = !d.reports));
+    const approve = $r("[data-approve-all]");
+    approve.classList.toggle("hidden", !d.approvable);
+    approve.textContent = `Approve all (${fmt(d.approvable)})`;
 
     const kinds = [...new Set(o.periods.map((p) => p.kind))];
     $r('[data-f="period"]').innerHTML = option("all", "All-Time", d.period.id === "all") + (o.custom ? option("custom", "Custom dates", d.period.id === "custom") : "") +

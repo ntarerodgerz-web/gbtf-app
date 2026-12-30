@@ -9,7 +9,7 @@ import { writeAudit } from "../lib/audit.js";
 import { jotformAnswers, jotformCountry, jotformStatus, jotformSubmitter } from "../lib/jotformAnswers.js";
 import { publicAnswers, storedSubmissions, unlinkedSubmissions, type StoredSubmission } from "../lib/jotformStore.js";
 import { adminJotformRouter } from "./adminJotform.js";
-import { canDecide, hasFullDataAccess, isPlatformAdmin, reportScope, reviewReport, scopedWhere } from "../lib/reportAccess.js";
+import { approveAllBody, approveAllReports, countApprovable, canDecide, hasFullDataAccess, isPlatformAdmin, reportScope, reviewReport, scopedWhere } from "../lib/reportAccess.js";
 import { reportFields } from "../lib/reportFields.js";
 import { exportFilename, importedAttachmentNames, namingRules, namesForFiles, namingSelect, reportPdfName } from "../lib/reportNames.js";
 import { reportPhotos, translateReportToEnglish } from "../lib/reportView.js";
@@ -501,9 +501,8 @@ adminDataRouter.post("/submissions/:kind/:id/archive", async (req: AuthedRequest
 
 adminDataRouter.use("/reports/totals", requireAdminModule("reports"), adminReportTotalsRouter);
 
-adminDataRouter.get("/reports", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
-  try {
-    nudgeAutoSync();
+// The list and "Approve all" share these filters, so both cover the same reports.
+async function reportListWhere(req: AuthedRequest) {
     const scope = await reportScope(req.auth!);
     const query = listQuery(req.query as Record<string, unknown>);
     const stored = await storedById();
@@ -541,7 +540,26 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req: Authe
         ? { originalLanguage: String((req.query as Record<string, unknown>).language).trim() }
         : {}),
     });
-    const [total, reports] = await Promise.all([
+    return { scope, query, stored, where };
+}
+
+adminDataRouter.post("/reports/approve-all", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
+  try {
+    const body = approveAllBody.parse(req.body);
+    const { where } = await reportListWhere(req);
+    const result = await approveAllReports(req.auth!, where, body.expected, body.notes);
+    forgetTotals();
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminDataRouter.get("/reports", requireAdminModule("reports"), async (req: AuthedRequest, res, next) => {
+  try {
+    nudgeAutoSync();
+    const { scope, query, stored, where } = await reportListWhere(req);
+    const [total, reports, approvable] = await Promise.all([
       prisma.report.count({ where }),
       prisma.report.findMany({
         where,
@@ -560,9 +578,11 @@ adminDataRouter.get("/reports", requireAdminModule("reports"), async (req: Authe
         skip: query.skip,
         take: query.pageSize,
       }),
+      countApprovable(req.auth!, scope, where),
     ]);
     res.json({
       total,
+      approvable,
       page: query.page,
       pageSize: query.pageSize,
       canArchive: isPlatformAdmin(req.auth!),

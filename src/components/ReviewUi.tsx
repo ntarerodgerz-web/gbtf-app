@@ -66,6 +66,7 @@ export function StatusBadge({ status }: { status: string }) {
 
 export function Button({
   title,
+  suffix,
   onPress,
   tone = "primary",
   disabled,
@@ -73,6 +74,7 @@ export function Button({
   grow,
 }: {
   title: string;
+  suffix?: string;
   onPress: () => void;
   tone?: "primary" | "secondary" | "success" | "danger";
   disabled?: boolean;
@@ -94,7 +96,7 @@ export function Button({
       style={({ pressed }) => [ui.button, { backgroundColor: look.bg, borderColor: look.border }, grow && ui.grow, pressed && ui.pressed, disabled && ui.disabled]}
     >
       {icon ? <Ionicons name={icon as never} size={18} color={look.text} /> : null}
-      <Text style={[ui.buttonText, { color: look.text }]}>{translate(title)}</Text>
+      <Text style={[ui.buttonText, { color: look.text }]}>{translate(title) + (suffix ?? "")}</Text>
     </Pressable>
   );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
+import { ApproveAll } from "../../src/components/ApproveAll";
 import { CardButton } from "../../src/components/CardButton";
 import { DropdownField, FieldLabel } from "../../src/components/FormField";
 import { Button, Chips, Empty, Panel, ReportRow, SearchBox, scopeText, ui, useDirection } from "../../src/components/ReviewUi";
@@ -26,6 +27,7 @@ export default function ReportsScreen() {
   const [status, setStatus] = useState(params.status ?? "");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [shownSearch, setShownSearch] = useState("");
   const [list, setList] = useState<ReportList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -58,6 +60,7 @@ export default function ReportsScreen() {
       const result = await api.reports(token, { view, status: view === "waiting" ? "" : status, search: query });
       if (mine !== turn.current) return;
       setList(result);
+      setShownSearch(query);
       setError(null);
     } catch (err) {
       if (mine === turn.current) setError(err instanceof Error ? err.message : "Reports could not be loaded.");
@@ -157,6 +160,7 @@ export default function ReportsScreen() {
               options={statuses.map((value) => ({ value, label: translate(value || "All") }))}
             />
           ) : null}
+          {access.canReview && list.view !== "mine" ? <ApproveAll key={`${list.view}:${list.view === "waiting" ? "" : status}`} count={list.approvable ?? 0} search={shownSearch} onDone={load} /> : null}
           {list.reports.map((report) => (
             <ReportRow key={report.id} report={report} />
           ))}

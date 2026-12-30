@@ -469,7 +469,7 @@ export default function HomeScreen() {
             user?.isDemo ? <DemoBanner /> : null
           ) : user ? (
             dashboard ? (
-              <Dashboard key={user.id} data={dashboard}>
+              <Dashboard key={user.id} data={dashboard} onRefresh={loadHome}>
                 {agreements}
               </Dashboard>
             ) : (

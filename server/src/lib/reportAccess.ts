@@ -1,10 +1,11 @@
 import type { Prisma, ReportStatus, ReportType } from "@prisma/client";
+import { z } from "zod";
 import { AppError } from "./errors.js";
 import { ensureCountry, ensureRegions, resolvePlace } from "./geography.js";
 import { answerText, jotformCountry } from "./jotformAnswers.js";
 import { notifyUser, notifyUsers } from "./notify.js";
 import { reviewCopyKey } from "./notifyCopy.js";
-import { prisma } from "./prisma.js";
+import { inDemoWorld, inWorld, prisma } from "./prisma.js";
 import type { AccessClaims } from "./tokens.js";
 
 export type ReviewDecision = "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "RETURNED";
@@ -112,6 +113,67 @@ export async function reviewReport(auth: AccessClaims, id: string, status: Revie
     await notifyUser({ userId: report.userId, category: "reports", copyKey: reviewCopyKey("report", status), entityType: "Report", entityId: id }).catch(() => undefined);
   }
   return { id, status };
+}
+
+const waitingStatuses: ReportStatus[] = ["SUBMITTED", "UNDER_REVIEW"];
+export const approveAllBody = z.object({ expected: z.number().int().min(1), notes: z.string().trim().max(2000).optional() });
+
+// Reports this reviewer may approve in one go. Returned and rejected reports are left alone.
+export function approvableWhere(auth: AccessClaims, scope: ReportScope, where: Prisma.ReportWhereInput): Prisma.ReportWhereInput {
+  const allowed: Prisma.ReportWhereInput = isPlatformAdmin(auth) ? {} : { OR: [{ userId: null }, { userId: { not: auth.sub } }] };
+  return scopedWhere(scope, { AND: [where, { status: { in: waitingStatuses } }, allowed] });
+}
+
+export async function countApprovable(auth: AccessClaims, scope: ReportScope, where: Prisma.ReportWhereInput) {
+  return scope.canReview ? prisma.report.count({ where: approvableWhere(auth, scope, where) }) : 0;
+}
+
+export async function approveAllReports(auth: AccessClaims, where: Prisma.ReportWhereInput, expected: number, notes?: string) {
+  const scope = await reportScope(auth);
+  if (!scope.canReview) throw new AppError(403, "FORBIDDEN", "You do not have permission to review reports.");
+  const rows = await prisma.report.findMany({ where: approvableWhere(auth, scope, where), select: { id: true, status: true, userId: true }, orderBy: { submittedAt: "desc" } });
+  // Never approve more than the reviewer agreed to.
+  if (rows.length > expected) throw new AppError(409, "CONFLICT", "New reports arrived. Check the list and try again.");
+  const note = notes?.trim() || null;
+  const approved: typeof rows = [];
+  for (const from of waitingStatuses) {
+    const group = rows.filter((row) => row.status === from);
+    for (let at = 0; at < group.length; at += 500) {
+      const batch = group.slice(at, at + 500);
+      const done = await prisma.$transaction(
+        async (tx) => {
+          const changed = await tx.report.updateManyAndReturn({ where: { id: { in: batch.map((row) => row.id) }, status: from, deletedAt: null }, data: { status: "APPROVED" }, select: { id: true } });
+          if (!changed.length) return new Set<string>();
+          await tx.reportApproval.createMany({ data: changed.map(({ id }) => ({ reportId: id, actorId: auth.sub, decision: "APPROVED", notes: note })) });
+          await tx.reportStatusHistory.createMany({ data: changed.map(({ id }) => ({ reportId: id, fromStatus: from, toStatus: "APPROVED" as const, actorId: auth.sub, notes: note })) });
+          return new Set(changed.map(({ id }) => id));
+        },
+        { timeout: 30_000 },
+      );
+      approved.push(...batch.filter((row) => done.has(row.id)));
+    }
+  }
+  if (approved.length) {
+    await prisma.auditLog.create({ data: { userId: auth.sub, action: "admin.report.approve-all", entity: "Report", details: { status: "APPROVED", count: approved.length } } });
+  }
+
+  // Each author hears once, however many of their reports were approved.
+  const authors = new Map<string, string[]>();
+  for (const row of approved) if (row.userId && row.userId !== auth.sub) authors.set(row.userId, [...(authors.get(row.userId) ?? []), row.id]);
+  const demo = inDemoWorld();
+  void inWorld(demo, async () => {
+    for (const [userId, ids] of authors) {
+      await notifyUser({
+        userId,
+        category: "reports",
+        copyKey: ids.length > 1 ? "report.approvedMany" : "report.approved",
+        vars: { count: String(ids.length) },
+        entityType: "Report",
+        entityId: ids[0],
+      }).catch(() => undefined);
+    }
+  });
+  return { approved: approved.length };
 }
 
 export const travelDecisions = ["UNDER_REVIEW", "APPROVED", "REJECTED"] as const;

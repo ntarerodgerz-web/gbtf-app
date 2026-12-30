@@ -90,6 +90,30 @@ async function attempt(button, target, work) {
 
 const syncLabels = { LOCAL_ONLY: "App only", PENDING: "Sending", SYNCED_WITH_JOTFORM: "In Jotform", SYNC_FAILED: "Failed", RECEIVED: "Received", NOT_APPLICABLE: "" };
 
+// Confirms, then approves every waiting report that matches the current filters.
+function approveAllReports(path, count, scope, extra = {}, done = loadPage) {
+  const amount = `${count.toLocaleString("en-US")} report${count === 1 ? "" : "s"}`;
+  const dialog = openDialog(`<div class="detail-head"><div><h2>Approve ${count === 1 ? "" : "all "}${amount}?</h2><p>${escapeHtml(scope)}</p></div></div>
+    <p>Every report waiting for review in this selection will be approved. Returned and rejected reports stay as they are. Authors with an app account are notified.</p>
+    <label>Note (optional)<textarea data-notes rows="2" maxlength="2000"></textarea></label>
+    <div class="actions"><button data-confirm>Approve ${amount}</button><button class="ghost" data-close>Cancel</button></div><p data-message></p>`);
+  const button = dialog.querySelector("[data-confirm]");
+  button.onclick = () =>
+    attempt(button, dialog.querySelector("[data-message]"), async () => {
+      button.textContent = "Approving...";
+      try {
+        const result = await api(path, { method: "POST", body: JSON.stringify({ ...extra, expected: count, notes: dialog.querySelector("[data-notes]").value.trim() }) });
+        dialog.close();
+        await done();
+        document.querySelector("[data-approved-all]")?.remove();
+        const head = document.querySelector(".page-head");
+        head?.insertAdjacentHTML("afterend", `<p class="badge ok" role="status" data-approved-all>${result.approved.toLocaleString("en-US")} report${result.approved === 1 ? "" : "s"} approved.</p>`);
+      } finally {
+        button.textContent = `Approve ${amount}`;
+      }
+    });
+}
+
 async function showReport(id, row, startOriginal) {
   const result = await api(`/admin/data/reports/${id}`);
   const translated = result.fields.some((field) => field.english !== field.value);
@@ -1130,8 +1154,13 @@ async function loadData(panel) {
     const title = state.page === "originalReports" ? "Original-language submissions" : state.page === "translatedReports" ? "Translated reports" : "Reports Management";
     panel.innerHTML = tableShell(title, "Open a report to read it, see the English translation, and review it.", data.total, ["Report ID", "Report Title", "Submitted By", "Country", "Language", "Translation", "Date Submitted", "Status", "Jotform", "Actions"], data.records.map((item) => `<tr>
       <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${escapeHtml(item.originalLanguage || "en")}</td><td>${badge(item.translationStatus)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td><td>${escapeHtml(syncLabels[item.syncStatus] || "")}</td>
-      <td class="actions"><button data-view-report="${item.id}">${item.canReview ? "Review" : "View"}</button><button class="ghost" data-pdf="/pdfs/reports/${item.id}">Download</button>${item.canReview && item.status !== "APPROVED" ? `<button class="ghost" data-review="${item.id}">Approve</button>` : ""}${data.canArchive ? `<button class="danger" data-archive-report="${item.id}">Archive</button>` : ""}</td></tr>`), `<input id="languageFilter" placeholder="Language code" value="${escapeHtml(state.query.language || "")}" /><button id="exportBtn" class="ghost">Export</button>`);
+      <td class="actions"><button data-view-report="${item.id}">${item.canReview ? "Review" : "View"}</button><button class="ghost" data-pdf="/pdfs/reports/${item.id}">Download</button>${item.canReview && item.status !== "APPROVED" ? `<button class="ghost" data-review="${item.id}">Approve</button>` : ""}${data.canArchive ? `<button class="danger" data-archive-report="${item.id}">Archive</button>` : ""}</td></tr>`), `<input id="languageFilter" placeholder="Language code" value="${escapeHtml(state.query.language || "")}" /><button id="exportBtn" class="ghost">Export</button>${data.approvable ? `<button id="approveAll">Approve all (${data.approvable.toLocaleString("en-US")})</button>` : ""}`);
     if (state.page === "reports") window.reportTotals.addTabs(panel);
+    if ($("approveAll")) {
+      const filters = queryString();
+      const used = [state.query.search, state.query.status, state.query.country, state.query.from && `From ${state.query.from}`, state.query.language].filter(Boolean);
+      $("approveAll").onclick = () => approveAllReports(`/admin/data/reports/approve-all?${filters}`, data.approvable, used.length ? `Filters: ${used.join(", ")}` : "All reports in every page of this list");
+    }
     bindTable(() => loadPage(), "/admin/data/reports/export");
     $("applyFilters").onclick = () => {
       state.query.search = $("search").value.trim();

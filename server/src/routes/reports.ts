@@ -8,7 +8,8 @@ import { detectLanguageSoon, translateShared, withTranslationBudget } from "../l
 import { notifyUser } from "../lib/notify.js";
 import { AppError } from "../lib/errors.js";
 import { initialSyncStatus, nudgeAutoSync, queueReportPush } from "../lib/jotformSync.js";
-import { canDecide, countryOf, nativePlace, notifyReviewers, reportScope, reviewDecisions, reviewReport, scopedWhere } from "../lib/reportAccess.js";
+import { forgetTotals } from "../lib/reportTotals.js";
+import { approveAllBody, approveAllReports, countApprovable, canDecide, countryOf, nativePlace, notifyReviewers, reportScope, reviewDecisions, reviewReport, scopedWhere } from "../lib/reportAccess.js";
 import { detailInclude, narrativeKeys } from "../lib/reportFields.js";
 import { compileReports, parseCompileQuery } from "../lib/reportCompile.js";
 import { compiledFile, deliveryBody, emailCompiled, emailOptions } from "../lib/reportDelivery.js";
@@ -181,13 +182,14 @@ reportsRouter.get("/", async (req: AuthedRequest, res, next) => {
     if (query.search) filters.push(await searchWhere(query.search));
     const where = scopedWhere(scope, { AND: filters });
     const pageSize = 20;
-    const [total, rows, waiting] = await Promise.all([
+    const [total, rows, waiting, approvable] = await Promise.all([
       prisma.report.count({ where }),
       prisma.report.findMany({ where, orderBy: [{ submittedAt: "desc" }, { id: "asc" }], skip: (query.page - 1) * pageSize, take: pageSize, select: summarySelect }),
       scope.canViewOthers ? prisma.report.count({ where: scopedWhere(scope, { AND: [others, { status: { in: ["SUBMITTED", "UNDER_REVIEW"] } }] }) }) : 0,
+      view === "mine" ? 0 : countApprovable(auth, scope, { AND: filters }),
     ]);
     const { where: _where, ...access } = scope;
-    res.json({ access, view, total, waiting, page: query.page, hasMore: query.page * pageSize < total, reports: await summarizeReports(rows, auth.sub) });
+    res.json({ access, view, total, waiting, approvable, page: query.page, hasMore: query.page * pageSize < total, reports: await summarizeReports(rows, auth.sub) });
   } catch (error) {
     next(error);
   }
@@ -289,6 +291,19 @@ reportsRouter.get("/:id", async (req: AuthedRequest, res, next) => {
       },
       translationPending: content.pending > 0,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+reportsRouter.post("/approve-all", async (req: AuthedRequest, res, next) => {
+  try {
+    const body = approveAllBody.extend({ search: z.string().trim().max(100).optional() }).parse(req.body);
+    const filters: Prisma.ReportWhereInput[] = [{ OR: [{ userId: null }, { userId: { not: req.auth!.sub } }] }];
+    if (body.search) filters.push(await searchWhere(body.search));
+    const result = await approveAllReports(req.auth!, { AND: filters }, body.expected, body.notes);
+    forgetTotals();
+    res.json(result);
   } catch (error) {
     next(error);
   }

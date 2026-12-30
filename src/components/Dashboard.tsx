@@ -6,6 +6,7 @@ import { API_URL, api, type Dashboard as DashboardData } from "../lib/api";
 import { useAuthStore } from "../store/auth";
 import { useLocaleStore } from "../store/locale";
 import { colors, radius, spacing } from "../theme";
+import { ApproveAll } from "./ApproveAll";
 import { CardButton, ListGroup } from "./CardButton";
 import { Avatar, Button, ReportRow, scopeText, ui, useDirection } from "./ReviewUi";
 
@@ -87,7 +88,7 @@ export function ProfileDashboard({ refresh }: { refresh: number }) {
 
   const agreements = <PendingAgreements items={pending} />;
   if (data) return (
-    <Dashboard data={data} onProfile>
+    <Dashboard data={data} onProfile onRefresh={load}>
       {agreements}
     </Dashboard>
   );
@@ -106,7 +107,7 @@ export function ProfileDashboard({ refresh }: { refresh: number }) {
   );
 }
 
-export function Dashboard({ data, children, onProfile }: { data: DashboardData; children?: ReactNode; onProfile?: boolean }) {
+export function Dashboard({ data, children, onProfile, onRefresh }: { data: DashboardData; children?: ReactNode; onProfile?: boolean; onRefresh: () => unknown }) {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const translate = useLocaleStore((state) => state.t);
@@ -210,6 +211,7 @@ export function Dashboard({ data, children, onProfile }: { data: DashboardData; 
             ) : null}
           </View>
           {reviewFirst ? <Button title="Review reports" onPress={() => go("/reports?view=waiting")} /> : null}
+          {team && reports.canReview ? <ApproveAll count={tally.waiting} onDone={onRefresh} /> : null}
           {reports.canReview ? <Button title="Compile reports" icon="stats-chart-outline" tone="secondary" onPress={() => go("/compile-reports")} /> : null}
           {reports.canSubmit ? (
             <Button

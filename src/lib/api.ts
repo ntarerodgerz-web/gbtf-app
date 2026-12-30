@@ -58,7 +58,7 @@ export type ReportSummary = {
 };
 export type ReportAccess = { level: "all" | "region" | "country" | "own" | "none"; places: string[]; canSubmit: boolean; canReview: boolean; canViewOthers: boolean };
 export type ReportView = "mine" | "team" | "waiting";
-export type ReportList = { access: ReportAccess; view: ReportView; total: number; waiting: number; page: number; hasMore: boolean; reports: ReportSummary[] };
+export type ReportList = { access: ReportAccess; view: ReportView; total: number; waiting: number; approvable?: number; page: number; hasMore: boolean; reports: ReportSummary[] };
 export type ReportDetail = ReportSummary & {
   fields: { key: string; label: string; value: string; original: string; kind: "text" | "choice" | "plain" }[];
   history: { id: string; decision: string; notes: string; originalNotes: string; createdAt: string; reviewer: string; reviewerRole: string }[];
@@ -292,6 +292,9 @@ export const api = {
   },
   report(token: string, id: string, language: string) {
     return request<{ report: ReportDetail; translationPending?: boolean }>(`/reports/${encodeURIComponent(id)}?lang=${encodeURIComponent(language)}`, {}, token);
+  },
+  approveAllReports(token: string, expected: number, search: string, notes: string) {
+    return request<{ approved: number }>("/reports/approve-all", post({ expected, search, notes }), token, false, 60000, true);
   },
   reviewReport(token: string, id: string, status: ReviewDecision, notes: string) {
     return request<{ id: string; status: string }>(`/reports/${encodeURIComponent(id)}/review`, post({ status, notes }), token, false, 20000, true);

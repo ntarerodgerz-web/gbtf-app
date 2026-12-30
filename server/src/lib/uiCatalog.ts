@@ -731,4 +731,11 @@ export const uiCatalog: [string, string][] = [
   ["Announcement alerts", ""],
   ["Email and push alerts when GBTF publishes an announcement.", ""],
   ["Approving publishes this announcement as a pop-up in the app and sends it to members by email and push notification.", ""],
+  ["Approve all", ""],
+  ["Approve all waiting reports?", ""],
+  ["Confirm approval", ""],
+  ["Reports approved", ""],
+  ["Only waiting reports that match your search will be approved.", ""],
+  ["Every report waiting for your review will be approved. Returned and rejected reports stay as they are.", ""],
+  ["New reports arrived. Check the list and try again.", ""],
 ];
