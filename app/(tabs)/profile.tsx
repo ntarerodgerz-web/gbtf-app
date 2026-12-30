@@ -7,6 +7,7 @@ import { useAuthStore } from "../../src/store/auth";
 import { CardButton, ListGroup } from "../../src/components/CardButton";
 import { Avatar, Button, Detail, Empty, ui } from "../../src/components/ReviewUi";
 import { dashboardOnProfile, ProfileDashboard } from "../../src/components/Dashboard";
+import { InstallAppButton } from "../../src/components/InstallPrompt";
 import { LanguageSelector } from "../../src/components/LanguageSelector";
 import { useLocaleStore, useTranslationsReady } from "../../src/store/locale";
 import { colors } from "../../src/theme";
@@ -198,6 +199,7 @@ export default function ProfileScreen() {
       ) : null}
       <ListGroup>
         <CardButton icon="language-outline" title="language" right={<LanguageSelector />} />
+        <InstallAppButton />
         <CardButton icon="shield-checkmark-outline" title="Privacy Policy" onPress={() => router.push("/privacy")} />
         <CardButton icon="reader-outline" title="Terms of Use" onPress={() => router.push("/terms")} />
       </ListGroup>

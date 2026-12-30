@@ -8,6 +8,7 @@ import { useLocaleStore } from "../src/store/locale";
 import { isExpoGo, registerPushNotifications } from "../src/lib/push";
 import { api, flushQueuedRequests, onTranslationsReady } from "../src/lib/api";
 import { useAppUpdates } from "../src/lib/appUpdates";
+import { InstallPrompt, useInstallPromptOpen } from "../src/components/InstallPrompt";
 import { AnnouncementPopup } from "../src/components/AnnouncementPopup";
 import { colors } from "../src/theme";
 
@@ -43,6 +44,7 @@ export default function RootLayout() {
   const segments = useSegments();
   const router = useRouter();
   useAppUpdates(segments);
+  const installing = useInstallPromptOpen();
 
   useEffect(() => {
     hydrate();
@@ -125,7 +127,8 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="portal" options={{ headerShown: true, title: translate("GBTF portal") }} />
       </Stack>
-      <AnnouncementPopup allowed={segments[0] === "(tabs)" && String(segments[1] ?? "") !== "create"} />
+      <InstallPrompt allowed={segments[0] === "(tabs)" && String(segments[1] ?? "") !== "create"} />
+      <AnnouncementPopup allowed={!installing && segments[0] === "(tabs)" && String(segments[1] ?? "") !== "create"} />
     </>
   );
 }

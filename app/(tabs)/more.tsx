@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { CardButton, ListGroup } from "../../src/components/CardButton";
 import { useDemoAccounts } from "../../src/components/DemoAccounts";
+import { InstallAppButton } from "../../src/components/InstallPrompt";
 import { LanguageSelector } from "../../src/components/LanguageSelector";
 
 export default function MoreScreen() {
@@ -18,6 +19,7 @@ export default function MoreScreen() {
       </ListGroup>
       <ListGroup>
         <CardButton icon="language-outline" title="language" right={<LanguageSelector />} />
+        <InstallAppButton />
         <CardButton icon="shield-checkmark-outline" title="Privacy Policy" subtitle="How GBTF handles personal information." onPress={() => router.push("/privacy")} />
         <CardButton icon="reader-outline" title="Terms of Use" subtitle="Rules for using the GBTF App." onPress={() => router.push("/terms")} />
       </ListGroup>
