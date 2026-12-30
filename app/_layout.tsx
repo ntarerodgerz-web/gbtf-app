@@ -6,7 +6,7 @@ import { useAuthStore } from "../src/store/auth";
 import { useAppConfig } from "../src/store/appConfig";
 import { useLocaleStore } from "../src/store/locale";
 import { registerPushNotifications } from "../src/lib/push";
-import { api } from "../src/lib/api";
+import { api, flushQueuedRequests } from "../src/lib/api";
 import { colors } from "../src/theme";
 
 const privateRoutes = new Set([
@@ -51,6 +51,7 @@ export default function RootLayout() {
     if (!token) return;
     api.saveLanguage(token, language).catch(() => undefined);
     registerPushNotifications(token).catch(() => undefined);
+    flushQueuedRequests(token).catch(() => undefined);
   }, [token, language]);
 
   useEffect(() => {

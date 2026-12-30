@@ -25,7 +25,13 @@ Set these in the Hostinger Node.js dashboard. Do not commit them.
 - `JWT_REFRESH_SECRET`
 - `CORS_ORIGIN=*`
 - `FILE_STORAGE_DIR=./storage`
-- `SMTP_FROM=GBTF App <noreply@gbtfinafrica.com>`
+- `SMTP_HOST=smtp.hostinger.com`
+- `SMTP_PORT=465`
+- `SMTP_SECURE=true`
+- `SMTP_USER=gbtf@gbtfinafrica.com`
+- `SMTP_PASS` the mailbox password
+- `SMTP_FROM=GBTF App <gbtf@gbtfinafrica.com>`
+- `APP_PUBLIC_URL=https://app.gbtfinafrica.com`
 
 ## Mobile app
 

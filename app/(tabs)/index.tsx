@@ -6,6 +6,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { homeCards } from "../../src/content/catalog";
 import { LanguageSelector } from "../../src/components/LanguageSelector";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
+import { YoutubePlayer } from "../../src/components/YoutubePlayer";
+import { youtubeIdFromMedia } from "../../src/lib/youtube";
 import { API_URL, api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
 import { useAppConfig } from "../../src/store/appConfig";
@@ -277,17 +279,16 @@ export default function HomeScreen() {
                       </Pressable>
                     </View>
                     {videos.length ? (
-                      videos.map((post) => (
-                        <Pressable key={post.id} onPress={() => router.push(`/posts/${post.id}` as never)} style={styles.videoCard}>
-                          <FeaturedSlider imageIds={post.featuredImages} />
-                          <View style={styles.videoPlaceholder}>
-                            <Ionicons name="play-circle" size={42} color={colors.white} />
-                            <Text style={styles.videoLabel}>{translate("Video placeholder")}</Text>
-                          </View>
-                          <Text style={[styles.itemTitle, rtl && styles.rtl]}>{original ? post.originalTitle : post.title}</Text>
-                          <Text style={[styles.itemBody, rtl && styles.rtl]}>{original ? post.originalBody : post.body}</Text>
-                        </Pressable>
-                      ))
+                      videos.map((post) => {
+                        const youtubeId = youtubeIdFromMedia(post.mediaJson);
+                        return (
+                          <Pressable key={post.id} onPress={() => router.push(`/posts/${post.id}` as never)} style={styles.videoCard}>
+                            {youtubeId ? <YoutubePlayer videoId={youtubeId} /> : <FeaturedSlider imageIds={post.featuredImages} />}
+                            <Text style={[styles.itemTitle, rtl && styles.rtl]}>{original ? post.originalTitle : post.title}</Text>
+                            <Text style={[styles.itemBody, rtl && styles.rtl]}>{original ? post.originalBody : post.body}</Text>
+                          </Pressable>
+                        );
+                      })
                     ) : (
                       <Text style={styles.empty}>{translate("No public items in this section yet.")}</Text>
                     )}
@@ -333,7 +334,7 @@ export default function HomeScreen() {
                               </Text>
                               {!item.url ? <Text style={styles.meta}>{translate("Website URL can be added by Super Admin.")}</Text> : null}
                             </View>
-                            <Ionicons name="open-outline" size={20} color={colors.primary} />
+                            <Ionicons name="open-outline" size={20} color={colors.orange} />
                           </Pressable>
                         ))
                       : links.map((item) => (
@@ -500,11 +501,11 @@ const styles = StyleSheet.create({
   },
   websiteText: { flex: 1, gap: 6 },
   empty: { color: colors.muted },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
   signIn: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
   signInText: { color: colors.white, fontWeight: "700" },
   more: { marginTop: spacing.lg, alignItems: "center" },
-  moreText: { color: colors.primary, fontWeight: "700" },
+  moreText: { color: colors.orange, fontWeight: "700" },
   pending: { marginHorizontal: spacing.md, marginTop: spacing.lg, gap: spacing.sm },
   pendingTitle: { color: colors.text, fontWeight: "700", fontSize: 16 },
   pendingItem: {
@@ -518,6 +519,6 @@ const styles = StyleSheet.create({
   pendingMeta: { color: colors.muted, marginTop: 4 },
   footer: { marginTop: spacing.lg, marginHorizontal: spacing.md, padding: spacing.lg, alignItems: "center", gap: 6 },
   footerLogo: { width: "100%", height: 92 },
-  footerLink: { color: colors.primary, fontWeight: "700" },
+  footerLink: { color: colors.orange, fontWeight: "700" },
   rtl: { writingDirection: "rtl", textAlign: "right" },
 });

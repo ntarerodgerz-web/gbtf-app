@@ -48,6 +48,6 @@ const styles = StyleSheet.create({
   block: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border, gap: 8 },
   heading: { fontSize: 22, fontWeight: "700", color: colors.text },
   body: { color: colors.text, lineHeight: 22 },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
   rtl: { writingDirection: "rtl", textAlign: "right" },
 });

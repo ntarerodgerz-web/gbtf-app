@@ -180,5 +180,5 @@ const styles = StyleSheet.create({
   retry: { backgroundColor: "#9111FF", borderRadius: 8, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { color: "#FFFFFF", fontWeight: "600" },
   webOpen: { padding: 12, alignItems: "center", backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#E6DDF2" },
-  webOpenText: { color: "#9111FF", fontWeight: "700" },
+  webOpenText: { color: "#F3711D", fontWeight: "700" },
 });

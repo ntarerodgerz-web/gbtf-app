@@ -48,10 +48,24 @@ export async function ensureLanguages() {
         value: {
           sections: defaultHomeSections,
           website: "https://gbtfinafrica.com",
-          social: [],
+          social: [{ title: "GBTF IN AFRICA on YouTube", url: "https://www.youtube.com/@GBTFINAFRICA" }],
         },
       },
     });
+  } else {
+    const value = (home.value ?? {}) as { sections?: unknown; website?: string; social?: { title: string; url: string }[] };
+    if (!Array.isArray(value.social) || value.social.length === 0) {
+      await prisma.systemSetting.update({
+        where: { key: "app.home" },
+        data: {
+          value: {
+            sections: value.sections ?? defaultHomeSections,
+            website: value.website || "https://gbtfinafrica.com",
+            social: [{ title: "GBTF IN AFRICA on YouTube", url: "https://www.youtube.com/@GBTFINAFRICA" }],
+          },
+        },
+      });
+    }
   }
   const translation = await prisma.systemSetting.findUnique({ where: { key: "app.translation" } });
   if (!translation) {

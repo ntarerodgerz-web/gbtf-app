@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, borderWidth: 1, borderColor: colors.border },
   author: { fontWeight: "700", color: colors.text },
   body: { color: colors.text, marginTop: 4 },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, backgroundColor: colors.white },
   button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   buttonText: { color: colors.white, fontWeight: "700" },

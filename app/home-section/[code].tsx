@@ -3,6 +3,8 @@ import { Image, Linking, Pressable, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
+import { YoutubePlayer } from "../../src/components/YoutubePlayer";
+import { youtubeIdFromMedia } from "../../src/lib/youtube";
 import { API_URL, api } from "../../src/lib/api";
 import { useAuthStore } from "../../src/store/auth";
 import { useLocaleStore } from "../../src/store/locale";
@@ -41,7 +43,7 @@ export default function HomeSectionScreen() {
     <Screen title={titles[code ?? ""] || "GBTF"}>
       {posts.map((post) => (
         <Pressable key={post.id} onPress={() => router.push(`/posts/${post.id}` as never)} style={styles.item}>
-          <FeaturedSlider imageIds={post.featuredImages} />
+          {youtubeIdFromMedia(post.mediaJson) ? <YoutubePlayer videoId={youtubeIdFromMedia(post.mediaJson)!} /> : <FeaturedSlider imageIds={post.featuredImages} />}
           <Text style={styles.title}>{post.title}</Text>
           <Text style={styles.body}>{post.body}</Text>
           <Text style={styles.meta}>{post.publishedAt?.slice(0, 10)}</Text>

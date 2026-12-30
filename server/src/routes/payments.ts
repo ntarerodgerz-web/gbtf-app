@@ -9,6 +9,10 @@ import { emailConfigured, sendNotificationEmail } from "../lib/mail.js";
 import { buildPaymentReceiptPdf } from "../lib/pdf.js";
 import { saveUploadedFile } from "../lib/files.js";
 
+function paymentReviewUrl(id: string) {
+  return `gbtf://payment-review?id=${encodeURIComponent(id)}`;
+}
+
 export const paymentsRouter = Router();
 paymentsRouter.use(requireAuth);
 
@@ -170,6 +174,8 @@ paymentsRouter.post("/", async (req: AuthedRequest, res, next) => {
         vars: { reference: payment.uniquePaymentReference, amount: String(payment.paymentAmountUsd) },
         entityType: "PaymentInitiation",
         entityId: payment.id,
+        actionUrl: paymentReviewUrl(payment.id),
+        actionLabel: "Review",
       }).catch(() => undefined);
     } else if (emailConfigured()) {
       await sendNotificationEmail({
@@ -178,6 +184,8 @@ paymentsRouter.post("/", async (req: AuthedRequest, res, next) => {
         title: "GBTF payment waiting for your review",
         body: `A GBTF payment ${payment.uniquePaymentReference} of ${payment.paymentAmountUsd} USD is waiting for your review. Create a GBTF account or sign in with ${payment.recipientEmail}, then tap Review and sign the receipt.`,
         language: "en",
+        actionUrl: paymentReviewUrl(payment.id),
+        actionLabel: "Review",
       }).catch(() => undefined);
     }
     res.status(201).json({ payment: serialize(payment) });

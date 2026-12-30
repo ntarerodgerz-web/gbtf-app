@@ -1,3 +1,5 @@
+import { canQueuePath, enqueueRequest, listQueuedRequests, removeQueuedRequest } from "./offlineQueue";
+
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
 type RefreshAccessToken = () => Promise<string | null>;
@@ -39,7 +41,7 @@ export type AppConfig = {
   forms: { slug: string; title: string; description?: string | null; publicSubmit?: boolean; fields: { key: string; label: string; type: string; required?: boolean }[] }[];
 };
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string, retried = false, timeoutMs = 12000): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, token?: string, retried = false, timeoutMs = 12000, skipQueue = false): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
@@ -54,6 +56,11 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       },
     });
   } catch (error) {
+    const method = String(options.method ?? "GET").toUpperCase();
+    if (!skipQueue && canQueuePath(path, method) && typeof options.body === "string") {
+      await enqueueRequest({ path, method, body: options.body });
+      throw new Error("Saved on this device. GBTF will send it when the server is reachable.");
+    }
     if (error instanceof Error && error.name === "AbortError") {
       throw new Error("The GBTF server did not respond. Check that the API is running.");
     }
@@ -70,6 +77,18 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     throw new Error(data?.error?.message ?? "Request failed");
   }
   return data as T;
+}
+
+export async function flushQueuedRequests(token?: string) {
+  const items = await listQueuedRequests();
+  for (const item of items) {
+    try {
+      await request(item.path, { method: item.method, body: item.body ?? undefined }, token, false, 12000, true);
+      await removeQueuedRequest(item.id);
+    } catch {
+      break;
+    }
+  }
 }
 
 export const api = {
@@ -127,6 +146,7 @@ export const api = {
         homeSection?: string | null;
         featuredImageId?: string | null;
         featuredImages?: string[];
+        mediaJson?: unknown;
         publishedAt?: string | null;
         category?: string | null;
         originalCategory?: string | null;
@@ -151,6 +171,8 @@ export const api = {
         authorName?: string | null;
         publishedAt?: string | null;
         featuredImages?: string[];
+        mediaJson?: unknown;
+        contentType?: string;
       };
     }>(`/public/posts/${id}?lang=${encodeURIComponent(language)}`);
   },

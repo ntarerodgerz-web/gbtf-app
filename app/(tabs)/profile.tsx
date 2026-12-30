@@ -170,5 +170,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonText: { color: colors.white, fontWeight: "700" },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
 });

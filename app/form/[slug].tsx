@@ -94,5 +94,5 @@ const styles = StyleSheet.create({
   button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   buttonText: { color: colors.white, fontWeight: "700" },
   error: { color: colors.danger },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
 });

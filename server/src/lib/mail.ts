@@ -68,6 +68,8 @@ export async function sendNotificationEmail(input: {
   body: string;
   language: string;
   attachments?: { filename: string; content: Buffer; contentType: string }[];
+  actionUrl?: string;
+  actionLabel?: string;
 }) {
   if (!emailConfigured()) {
     return { status: "SKIPPED", detail: "SMTP is not configured." };
@@ -95,6 +97,11 @@ export async function sendNotificationEmail(input: {
                 <p style="margin:0 0 12px;font-size:16px;">${escapeHtml(greeting)}</p>
                 <h1 style="margin:0 0 12px;font-size:22px;color:#9111FF;">${escapeHtml(input.title)}</h1>
                 <p style="margin:0 0 20px;font-size:16px;line-height:1.5;">${escapeHtml(input.body)}</p>
+                ${
+                  input.actionUrl
+                    ? `<p style="margin:0 0 20px;"><a href="${escapeHtml(input.actionUrl)}" style="display:inline-block;background:#9111FF;color:#FFFFFF;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700;">${escapeHtml(input.actionLabel || "Review")}</a></p>`
+                    : ""
+                }
                 <p style="margin:0 0 8px;font-size:14px;color:#6B6280;">${escapeHtml(copy.open)}</p>
                 <p style="margin:0;font-size:14px;color:#6B6280;">${escapeHtml(copy.reason)}</p>
               </td>
@@ -115,7 +122,7 @@ export async function sendNotificationEmail(input: {
       from: config.smtpFrom,
       to: input.to,
       subject: `GBTF: ${input.title}`,
-      text: `${greeting}\n\n${input.title}\n\n${input.body}\n\n${copy.open}\n${copy.reason}\n${copy.org}\nhttps://gbtfinafrica.com`,
+      text: `${greeting}\n\n${input.title}\n\n${input.body}\n\n${input.actionUrl ? `${input.actionLabel || "Review"}: ${input.actionUrl}\n\n` : ""}${copy.open}\n${copy.reason}\n${copy.org}\nhttps://gbtfinafrica.com`,
       html,
       attachments: input.attachments,
     });

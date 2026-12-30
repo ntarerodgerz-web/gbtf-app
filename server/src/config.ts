@@ -30,4 +30,5 @@ export const config = {
   smtpPass: process.env.SMTP_PASS ?? "",
   smtpFrom: process.env.SMTP_FROM ?? "",
   expoAccessToken: process.env.EXPO_ACCESS_TOKEN ?? "",
+  appPublicUrl: process.env.APP_PUBLIC_URL ?? "https://app.gbtfinafrica.com",
 };

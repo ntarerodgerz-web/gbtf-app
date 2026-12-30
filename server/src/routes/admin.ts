@@ -668,6 +668,19 @@ adminRouter.post("/migration/discover", async (req: AuthedRequest, res, next) =>
   }
 });
 
+adminRouter.post("/migration/map", async (req: AuthedRequest, res, next) => {
+  try {
+    const { mapPendingJotformSubmissions } = await import("../lib/jotformMap.js");
+    const result = await mapPendingJotformSubmissions();
+    await prisma.auditLog.create({
+      data: { userId: req.auth!.sub, action: "admin.jotform.map", details: result },
+    });
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/tables", async (_req, res, next) => {
   try {
     const tables = [

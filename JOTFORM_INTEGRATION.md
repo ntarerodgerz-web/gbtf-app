@@ -4,6 +4,6 @@ The published Play WebView app remains the fallback. Native screens replace Jotf
 
 Jotform API keys stay on the server. They are never stored in the mobile app.
 
-`JOTFORM_SYNC_ENABLED` is currently false because `JOTFORM_API_KEY` is empty. After a key is added on the server, Super Admin can discover forms and import submissions into PostgreSQL.
+Set `JOTFORM_API_KEY` and `JOTFORM_SYNC_ENABLED=true` on the server to discover forms and import submissions into PostgreSQL. Discover maps known GBTF forms into native records and keeps the original Jotform submission ID.
 
 Known form IDs include the public GBTF app `242156829331558` and the Payment Initiation Form `263626110122039`.

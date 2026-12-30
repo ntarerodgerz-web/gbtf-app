@@ -2,6 +2,8 @@ export const colors = {
   primary: "#9111FF",
   primaryDark: "#7B2DAD",
   gold: "#FDC200",
+  pink: "#8124E4",
+  orange: "#F3711D",
   white: "#FFFFFF",
   background: "#F7F4FB",
   card: "#FFFFFF",

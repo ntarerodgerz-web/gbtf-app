@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
   note: { color: colors.muted, lineHeight: 20 },
   button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   buttonText: { color: colors.white, fontWeight: "700" },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
 });

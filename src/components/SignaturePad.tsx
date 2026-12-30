@@ -116,5 +116,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   invalid: { borderColor: colors.danger },
-  clear: { marginTop: 8, color: colors.primary, fontWeight: "600" },
+  clear: { marginTop: 8, color: colors.orange, fontWeight: "600" },
 });

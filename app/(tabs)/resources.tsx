@@ -61,5 +61,5 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
   more: { alignItems: "center", paddingVertical: 8 },
-  moreText: { color: colors.primary, fontWeight: "700" },
+  moreText: { color: colors.orange, fontWeight: "700" },
 });

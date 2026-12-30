@@ -59,5 +59,5 @@ const styles = StyleSheet.create({
   full: { width: "100%", height: "86%" },
   fullClose: { color: colors.white, fontWeight: "700", marginTop: 16 },
   caption: { color: colors.text, fontWeight: "700" },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
 });

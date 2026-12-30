@@ -71,7 +71,7 @@ export function OfficialDocument({
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   note: { color: colors.muted, lineHeight: 20 },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
   body: { color: colors.text, lineHeight: 22 },
   rtl: { writingDirection: "rtl", textAlign: "right" },
   error: { color: colors.danger },

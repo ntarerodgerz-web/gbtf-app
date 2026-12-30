@@ -141,5 +141,5 @@ const styles = StyleSheet.create({
   button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   buttonText: { color: colors.white, fontWeight: "700", fontSize: 16 },
   visitor: { marginTop: spacing.md, alignItems: "center" },
-  visitorText: { color: colors.primary, fontWeight: "700" },
+  visitorText: { color: colors.orange, fontWeight: "700" },
 });

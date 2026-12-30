@@ -3,6 +3,8 @@ import { Pressable, Share, StyleSheet, Text } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
+import { YoutubePlayer } from "../../src/components/YoutubePlayer";
+import { youtubeIdFromMedia } from "../../src/lib/youtube";
 import { api } from "../../src/lib/api";
 import { useLocaleStore } from "../../src/store/locale";
 import { colors } from "../../src/theme";
@@ -22,6 +24,7 @@ export default function PublicPostScreen() {
     authorName?: string | null;
     publishedAt?: string | null;
     featuredImages?: string[];
+    mediaJson?: unknown;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +49,7 @@ export default function PublicPostScreen() {
 
   return (
     <Screen title={title} subtitle={[post.category, post.authorName, post.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ")}>
-      <FeaturedSlider imageIds={post.featuredImages} />
+      {youtubeIdFromMedia(post.mediaJson) ? <YoutubePlayer videoId={youtubeIdFromMedia(post.mediaJson)!} /> : <FeaturedSlider imageIds={post.featuredImages} />}
       <Pressable onPress={() => setOriginal((value) => !value)}>
         <Text style={styles.link}>{original ? translate("translateMine") : translate("viewOriginal")}</Text>
       </Pressable>
@@ -60,6 +63,6 @@ export default function PublicPostScreen() {
 
 const styles = StyleSheet.create({
   body: { color: colors.text, lineHeight: 22 },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
   rtl: { writingDirection: "rtl", textAlign: "right" },
 });

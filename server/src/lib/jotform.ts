@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { config } from "../config.js";
 import { AppError } from "./errors.js";
+import { mapPendingJotformSubmissions } from "./jotformMap.js";
 import { prisma } from "./prisma.js";
 
 const jotformBase = "https://api.jotform.com";
@@ -68,25 +69,31 @@ export async function discoverJotform() {
       update: { title: form.title },
       create: { id: String(form.id), title: form.title },
     });
-    const submissions = await jotformGet<
-      { id: string; form_id?: string; created_at?: string; updated_at?: string }[]
-    >(`/form/${form.id}/submissions?limit=1000`);
+    const submissions: { id: string; form_id?: string; created_at?: string; updated_at?: string }[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const page = await jotformGet<{ id: string; form_id?: string; created_at?: string; updated_at?: string }[]>(
+        `/form/${form.id}/submissions?limit=1000&offset=${offset}`,
+      );
+      submissions.push(...page);
+      if (page.length < 1000) break;
+    }
     for (const submission of submissions) {
       discovered += 1;
+      const full = await jotformGet<Record<string, unknown>>(`/submission/${submission.id}`).catch(() => submission);
       await prisma.jotformSubmission.upsert({
         where: { id: String(submission.id) },
         update: {
           formId: String(submission.form_id ?? form.id),
           submittedAt: submission.created_at ? new Date(submission.created_at) : null,
           modifiedAt: submission.updated_at ? new Date(submission.updated_at) : null,
-          rawJson: submission as Prisma.InputJsonValue,
+          rawJson: full as Prisma.InputJsonValue,
         },
         create: {
           id: String(submission.id),
           formId: String(submission.form_id ?? form.id),
           submittedAt: submission.created_at ? new Date(submission.created_at) : null,
           modifiedAt: submission.updated_at ? new Date(submission.updated_at) : null,
-          rawJson: submission as Prisma.InputJsonValue,
+          rawJson: full as Prisma.InputJsonValue,
           mappingStatus: "PENDING",
         },
       });
@@ -108,5 +115,6 @@ export async function discoverJotform() {
     },
   });
 
-  return { forms: forms.length, submissions: discovered };
+  const mapping = await mapPendingJotformSubmissions();
+  return { forms: forms.length, submissions: discovered, mapped: mapping.mapped };
 }

@@ -11,6 +11,8 @@ type NotifyInput = {
   vars?: Record<string, string>;
   entityType?: string;
   entityId?: string;
+  actionUrl?: string;
+  actionLabel?: string;
 };
 
 async function preferenceEnabled(userId: string, category: string) {
@@ -69,6 +71,8 @@ export async function notifyUser(input: NotifyInput) {
       title: localized.title,
       body: localized.body,
       language,
+      actionUrl: input.actionUrl,
+      actionLabel: input.actionLabel,
     });
     emailStatus = result.status;
     await logDelivery(notification.id, user.id, "EMAIL", result.status, result.detail);

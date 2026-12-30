@@ -25,6 +25,6 @@ export default function AboutScreen() {
 const styles = StyleSheet.create({
   body: { color: colors.text, lineHeight: 22 },
   contact: { color: colors.muted, lineHeight: 22 },
-  link: { color: colors.primary, fontWeight: "700" },
+  link: { color: colors.orange, fontWeight: "700" },
   rtl: { writingDirection: "rtl", textAlign: "right" },
 });
