@@ -7,9 +7,9 @@ function isExpoGo() {
 }
 
 export async function registerPushNotifications(accessToken: string) {
-  if (isExpoGo()) {
+  if (Platform.OS === "web" || isExpoGo()) {
     await api.registerDevice(accessToken, { platform: Platform.OS, pushToken: null });
-    return { granted: false, pushToken: null, expoGo: true };
+    return { granted: false, pushToken: null, expoGo: Platform.OS !== "web" };
   }
 
   const Device = await import("expo-device");

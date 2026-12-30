@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -74,6 +75,23 @@ export function createApp() {
   app.use("/admin/data", adminDataRouter);
   app.use("/admin/i18n", adminI18nRouter);
   app.use("/admin-ui", express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), "../admin")));
+
+  const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../dist");
+  const webIndex = path.join(webRoot, "index.html");
+  if (fs.existsSync(webIndex)) {
+    app.use(express.static(webRoot));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        next();
+        return;
+      }
+      if (req.path.startsWith("/admin-ui")) {
+        next();
+        return;
+      }
+      res.sendFile(webIndex);
+    });
+  }
 
   app.use(errorHandler);
   return app;

@@ -1,6 +1,6 @@
 # Deployment guide
 
-Host the API on `https://app.gbtfinafrica.com`. See `HOSTING.md` for Hostinger Node.js settings.
+Host the API and web app on `https://app.gbtfinafrica.com`. See `HOSTING.md` for Hostinger Node.js settings.
 
 PostgreSQL is the source of truth. Hostinger Web and Cloud plans do not host PostgreSQL, so `DATABASE_URL` must point to an external PostgreSQL database. For Neon, also set `DIRECT_URL` to the unpooled connection string.
 

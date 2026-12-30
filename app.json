@@ -64,6 +64,11 @@
       "expo-sqlite",
       "expo-font"
     ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon.png"
+    },
     "experiments": {
       "typedRoutes": true
     },

@@ -1,6 +1,14 @@
 import { canQueuePath, enqueueRequest, listQueuedRequests, removeQueuedRequest } from "./offlineQueue";
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
+function resolveApiUrl() {
+  if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
+  if (typeof window !== "undefined" && window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+    return window.location.origin;
+  }
+  return "http://localhost:4000";
+}
+
+export const API_URL = resolveApiUrl();
 
 type RefreshAccessToken = () => Promise<string | null>;
 let refreshAccessToken: RefreshAccessToken | null = null;

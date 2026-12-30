@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ActivityIndicator, I18nManager, View } from "react-native";
+import { ActivityIndicator, I18nManager, Platform, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/store/auth";
@@ -56,6 +56,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     let remove: (() => void) | undefined;
+    if (Platform.OS === "web") return;
     import("expo-notifications")
       .then((Notifications) => {
         const sub = Notifications.addNotificationResponseReceivedListener((response) => {
