@@ -2,17 +2,16 @@
 
 For the meantime, host the API on `https://app.gbtfinafrica.com`.
 
-PostgreSQL remains the source of truth. Hostinger Web and Cloud plans do not host PostgreSQL, so `DATABASE_URL` must point to a PostgreSQL database that the Node.js app can reach.
+PostgreSQL remains the source of truth. Hostinger Web and Cloud plans do not host PostgreSQL, so `DATABASE_URL` must point to a PostgreSQL database that the Node.js app can reach. For Neon, use the pooled URL for `DATABASE_URL` and the direct URL for `DIRECT_URL`.
 
 ## Hostinger Node.js settings
 
 - Domain: `app.gbtfinafrica.com`
-- Application root: `server`
+- Application root: `./`
 - Framework: Express
-- Node.js: 20 or 22
-- Build command: `npm install && npx prisma generate && npm run build && npx prisma migrate deploy`
-- Start command: `npm start`
-- Entry file: `dist/index.js`
+- Node.js: 22
+- Build command: None. The root `postinstall` script installs and compiles the API.
+- Entry file: `server/dist/index.js`
 
 ## Required environment variables
 
@@ -21,6 +20,7 @@ Set these in the Hostinger Node.js dashboard. Do not commit them.
 - `NODE_ENV=production`
 - `PORT` as provided by Hostinger
 - `DATABASE_URL`
+- `DIRECT_URL`
 - `JWT_ACCESS_SECRET`
 - `JWT_REFRESH_SECRET`
 - `CORS_ORIGIN=*`
@@ -32,6 +32,8 @@ Set these in the Hostinger Node.js dashboard. Do not commit them.
 - `SMTP_PASS` the mailbox password
 - `SMTP_FROM=GBTF App <gbtf@gbtfinafrica.com>`
 - `APP_PUBLIC_URL=https://app.gbtfinafrica.com`
+- `JOTFORM_API_KEY`
+- `JOTFORM_SYNC_ENABLED=true`
 
 ## Mobile app
 

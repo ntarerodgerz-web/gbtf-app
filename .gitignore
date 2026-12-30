@@ -13,6 +13,7 @@ server/node_modules/
 server/dist/
 server/.env
 server/.env.neon
+server/.env.hostinger
 server/storage/
 .env
 .env.local
