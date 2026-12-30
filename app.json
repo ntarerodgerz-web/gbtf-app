@@ -61,7 +61,8 @@
           "locationWhenInUsePermission": "GBTF uses your location to fill in your country on forms."
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true
