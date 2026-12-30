@@ -10,6 +10,7 @@ import { ensurePublicMedia } from "./lib/publicMedia.js";
 import { startAutoSync } from "./lib/jotformSync.js";
 import { backfillReportPlaces, ensureLeaderPermissions } from "./lib/reportAccess.js";
 import { startTranslationSweep } from "./lib/translationSweep.js";
+import { startBroadcasts } from "./lib/announcements.js";
 
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -53,5 +54,6 @@ Promise.all([
       })
       .catch((error) => console.error("Could not load imported Jotform records", error));
     startTranslationSweep();
+    startBroadcasts();
   });
 });

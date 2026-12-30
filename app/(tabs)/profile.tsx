@@ -39,7 +39,7 @@ export default function ProfileScreen() {
   const [notifications, setNotifications] = useState<
     { id: string; title: string; originalTitle?: string; body: string; readAt: string | null; createdAt: string; entityType?: string | null; entityId?: string | null }[]
   >([]);
-  const [prefs, setPrefs] = useState({ email: true, push: true });
+  const [prefs, setPrefs] = useState({ email: true, push: true, announcements: true });
   const [delivery, setDelivery] = useState({ emailConfigured: false, pushRegistered: false });
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -60,7 +60,7 @@ export default function ProfileScreen() {
       api
         .notificationPreferences(token)
         .then((result) => {
-          setPrefs({ email: result.email, push: result.push });
+          setPrefs({ email: result.email, push: result.push, announcements: result.announcements !== false });
           setDelivery({ emailConfigured: result.emailConfigured, pushRegistered: result.pushRegistered });
         })
         .catch(() => undefined);
@@ -81,7 +81,7 @@ export default function ProfileScreen() {
     }
   }
 
-  const toggle = (key: "email" | "push", label: string) => (
+  const toggle = (key: keyof typeof prefs, label: string) => (
     <Switch
       value={prefs[key]}
       onValueChange={(value) => savePref({ ...prefs, [key]: value })}
@@ -107,7 +107,7 @@ export default function ProfileScreen() {
         ]);
         if (notes) setNotifications(notes.notifications);
         if (preferences) {
-          setPrefs({ email: preferences.email, push: preferences.push });
+          setPrefs({ email: preferences.email, push: preferences.push, announcements: preferences.announcements !== false });
           setDelivery({ emailConfigured: preferences.emailConfigured, pushRegistered: preferences.pushRegistered });
         }
       }}
@@ -185,6 +185,11 @@ export default function ProfileScreen() {
                 title="Push notifications"
                 subtitle={delivery.pushRegistered ? "Device registered" : "Push notifications need the installed GBTF Android app. Expo Go cannot receive remote Android push."}
                 right={toggle("push", "Push notifications")}
+              />
+              <CardButton
+                title="Announcement alerts"
+                subtitle="Email and push alerts when GBTF publishes an announcement."
+                right={toggle("announcements", "Announcement alerts")}
               />
             </ListGroup>
             <Text style={[ui.meta, direction]}>{translate(prefMessage || "In-app notifications stay on so you can always review GBTF updates.")}</Text>

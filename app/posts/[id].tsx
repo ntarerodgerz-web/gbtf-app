@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Image, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "../../src/components/Screen";
+import { rememberAnnouncement } from "../../src/components/AnnouncementPopup";
 import { FeaturedSlider } from "../../src/components/FeaturedSlider";
 import { YoutubePlayer } from "../../src/components/YoutubePlayer";
 import { Button, Detail, Panel, StatusBadge, ui, useDirection } from "../../src/components/ReviewUi";
@@ -15,7 +16,7 @@ type Post = Awaited<ReturnType<typeof api.publicPost>>["post"];
 
 const typeNames: Record<string, string> = { POST: "Post", ANNOUNCEMENT: "Announcement", NEWS: "Update", MESSAGE: "Message", ARTICLE: "Article", VIDEO: "Video", LIVESTREAM: "Livestream" };
 
-function PostReview({ status, onDecide }: { status: string; onDecide: (decision: "APPROVED" | "REJECTED", note: string) => Promise<void> }) {
+function PostReview({ status, announcement, onDecide }: { status: string; announcement: boolean; onDecide: (decision: "APPROVED" | "REJECTED", note: string) => Promise<void> }) {
   const translate = useLocaleStore((state) => state.t);
   const direction = useDirection();
   const [rejecting, setRejecting] = useState(false);
@@ -56,7 +57,7 @@ function PostReview({ status, onDecide }: { status: string; onDecide: (decision:
             />
           </>
         ) : (
-          <Text style={[ui.meta, direction]}>{translate("Approving publishes this post on the GBTF home page.")}</Text>
+          <Text style={[ui.meta, direction]}>{translate(announcement ? "Approving publishes this announcement as a pop-up in the app and sends it to members by email and push notification." : "Approving publishes this post on the GBTF home page.")}</Text>
         )}
         {error ? <Text style={[ui.error, direction]}>{translate(error)}</Text> : null}
         {rejecting ? (
@@ -99,6 +100,7 @@ export default function PublicPostScreen() {
       .publicPost(id, language, token ?? undefined)
       .then((result) => {
         setPost(result.post);
+        if (result.post.contentType === "ANNOUNCEMENT" && !result.post.review) void rememberAnnouncement(result.post.id);
         setError(null);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "This published page is not available."));
@@ -162,6 +164,7 @@ export default function PublicPostScreen() {
         review.canReview && token ? (
           <PostReview
             status={review.status}
+            announcement={post.contentType === "ANNOUNCEMENT"}
             onDecide={async (decision, note) => {
               setSaved(null);
               try {

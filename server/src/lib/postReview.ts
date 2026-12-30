@@ -1,4 +1,5 @@
 import type { Announcement } from "@prisma/client";
+import { broadcastAnnouncement } from "./announcements.js";
 import { writeAudit } from "./audit.js";
 import { AppError } from "./errors.js";
 import { notifyUser } from "./notify.js";
@@ -31,10 +32,12 @@ async function tellAuthor(post: Announcement, copyKey: string) {
   await notifyUser({ userId: post.createdById, category: "posts", copyKey, vars: { title: post.title }, entityType: "Announcement", entityId: post.id });
 }
 
-export async function approvePost(id: string, reviewerId: string) {
+export async function approvePost(id: string, reviewerId: string, notify = true) {
+  const before = await prisma.announcement.findUnique({ where: { id }, select: { publishedAt: true } });
   const post = await prisma.announcement.update({ where: { id }, data: { status: "PUBLISHED", published: true, publishedAt: new Date(), reviewNote: null } });
   await publishPostImages(post);
   queueEntityTranslations("Announcement", post.id, { title: post.title, body: post.body }, post.originalLanguage).catch(() => undefined);
+  if (!before?.publishedAt) await broadcastAnnouncement(post, notify);
   await tellAuthor(post, "post.approved");
   await writeAudit({ userId: reviewerId, action: "cms.post.approve", entity: "Announcement", entityId: post.id });
   return post;

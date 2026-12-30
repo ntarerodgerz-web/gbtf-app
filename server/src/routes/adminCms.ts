@@ -12,6 +12,7 @@ import { detectLanguageSoon, queueEntityTranslations } from "../lib/translate.js
 import { scheduleTranslationSweep } from "../lib/translationSweep.js";
 import { saveUploadedFile } from "../lib/files.js";
 import { approvePost, publishPostImages, rejectPost } from "../lib/postReview.js";
+import { audienceWhere, broadcastAnnouncement, broadcastSummaries, isAnnouncement } from "../lib/announcements.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
@@ -411,7 +412,11 @@ adminCmsRouter.put("/forms/:id", async (req: AuthedRequest, res, next) => {
 adminCmsRouter.get("/posts", async (_req, res, next) => {
   try {
     const posts = await prisma.announcement.findMany({ where: { archivedAt: null }, orderBy: { updatedAt: "desc" } });
-    res.json({ posts });
+    const [summaries, audience] = await Promise.all([
+      broadcastSummaries(posts.filter(isAnnouncement).map((post) => post.id)),
+      prisma.user.count({ where: audienceWhere("PUBLIC") }),
+    ]);
+    res.json({ audience, posts: posts.map((post) => ({ ...post, broadcast: summaries.get(post.id) ?? null })) });
   } catch (error) {
     next(error);
   }
@@ -419,7 +424,8 @@ adminCmsRouter.get("/posts", async (_req, res, next) => {
 
 adminCmsRouter.post("/posts/:id/approve", async (req: AuthedRequest, res, next) => {
   try {
-    res.json({ post: await approvePost(String(req.params.id), req.auth!.sub) });
+    const { notify } = z.object({ notify: z.boolean().optional() }).parse(req.body ?? {});
+    res.json({ post: await approvePost(String(req.params.id), req.auth!.sub, notify) });
   } catch (error) {
     next(error);
   }
@@ -507,8 +513,10 @@ adminCmsRouter.put("/posts/:id", async (req: AuthedRequest, res, next) => {
         authorName: z.string().trim().nullable().optional(),
         priority: z.enum(["HIGH", "NORMAL"]).optional(),
         isDemo: z.boolean().optional(),
+        notify: z.boolean().optional(),
       })
       .parse(req.body);
+    const before = await prisma.announcement.findUnique({ where: { id: String(req.params.id) }, select: { publishedAt: true } });
     const post = await prisma.announcement.update({
       where: { id: String(req.params.id) },
       data: {
@@ -535,6 +543,8 @@ adminCmsRouter.put("/posts/:id", async (req: AuthedRequest, res, next) => {
     if (post.status === "PUBLISHED") {
       await publishPostImages(post);
       queueEntityTranslations("Announcement", post.id, { title: post.title, body: post.body }, post.originalLanguage).catch(() => undefined);
+      // Only the first publication notifies people.
+      if (!before?.publishedAt) await broadcastAnnouncement(post, body.notify !== false);
     }
     await writeAudit({ userId: req.auth!.sub, action: "cms.post.update", entity: "Announcement", entityId: post.id });
     res.json({ post });

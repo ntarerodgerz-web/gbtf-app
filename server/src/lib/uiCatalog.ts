@@ -726,4 +726,9 @@ export const uiCatalog: [string, string][] = [
   ["You do not have permission to review posts.", ""],
   ["This photo link has expired. Open the post again.", ""],
   ["Back to Profile", ""],
+  ["Close", ""],
+  ["Next announcement", ""],
+  ["Announcement alerts", ""],
+  ["Email and push alerts when GBTF publishes an announcement.", ""],
+  ["Approving publishes this announcement as a pop-up in the app and sends it to members by email and push notification.", ""],
 ];

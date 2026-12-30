@@ -4,6 +4,7 @@ import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { emailConfigured } from "../lib/mail.js";
+import { ANNOUNCEMENT_CATEGORY } from "../lib/announcements.js";
 import { normalizeLanguage } from "../lib/languages.js";
 import { localizeStoredNotification } from "../lib/notifyCopy.js";
 import { translateShared, withTranslationBudget } from "../lib/translate.js";
@@ -23,11 +24,16 @@ notificationsRouter.get("/", async (req: AuthedRequest, res, next) => {
     });
     const result = await withTranslationBudget(() =>
       Promise.all(notifications.map(async (item) => {
-        let localized =
+        const written = item.category === ANNOUNCEMENT_CATEGORY;
+        let localized = written
+          ? item.language === language && item.displayTitle && item.displayBody
+            ? { title: item.displayTitle, body: item.displayBody }
+            : { title: item.title, body: item.body }
+          :
           language !== "en" && item.displayTitle && item.displayBody && item.language === language && item.displayBody !== item.body
             ? { title: item.displayTitle, body: item.displayBody }
             : localizeStoredNotification(language, item.title, item.body);
-        if (language !== "en" && (localized.title === item.title || localized.body === item.body)) {
+        if (!written && language !== "en" && (localized.title === item.title || localized.body === item.body)) {
           const [title, body] = await Promise.all([
             localized.title === item.title ? translateShared("Notification", item.title, "en", language) : { text: localized.title },
             localized.body === item.body ? translateShared("Notification", item.body, "en", language) : { text: localized.body },
@@ -70,6 +76,7 @@ notificationsRouter.get("/preferences", async (req: AuthedRequest, res, next) =>
       travel: enabled("travel"),
       contracts: enabled("contracts"),
       faith: enabled("faith"),
+      announcements: enabled(ANNOUNCEMENT_CATEGORY),
       emailConfigured: emailConfigured(),
       pushRegistered: devices.some((device) => Boolean(device.pushToken)),
     });
@@ -88,6 +95,7 @@ notificationsRouter.put("/preferences", async (req: AuthedRequest, res, next) =>
         travel: z.boolean().optional(),
         contracts: z.boolean().optional(),
         faith: z.boolean().optional(),
+        announcements: z.boolean().optional(),
       })
       .parse(req.body);
     const entries = Object.entries(body).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean");

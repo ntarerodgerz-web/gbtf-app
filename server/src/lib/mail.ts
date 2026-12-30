@@ -11,13 +11,18 @@ export type MailSender = { name: string; email: string; replyTo: string };
 
 export const defaultSenderAddress = () => /<([^>]+)>/.exec(config.smtpFrom)?.[1] ?? config.smtpFrom.trim();
 
+let shared: ReturnType<typeof nodemailer.createTransport> | null = null;
+
+// One shared connection pool keeps a batch of announcements from opening a connection per message.
 function transporter() {
-  return nodemailer.createTransport({
+  return (shared ??= nodemailer.createTransport({
+    pool: true,
+    maxConnections: 2,
     host: config.smtpHost,
     port: config.smtpPort,
     secure: config.smtpSecure,
     auth: config.smtpUser ? { user: config.smtpUser, pass: config.smtpPass } : undefined,
-  });
+  }));
 }
 
 function escapeHtml(value: string) {
@@ -78,6 +83,7 @@ export async function sendNotificationEmail(input: {
   sender?: MailSender | null;
   subjectPrefix?: string;
   external?: boolean;
+  imageUrl?: string;
 }) {
   if (inDemoWorld() || isDemoEmail(input.to)) {
     return { status: "SKIPPED", detail: "Demo accounts do not send email." };
@@ -109,6 +115,7 @@ export async function sendNotificationEmail(input: {
             <tr>
               <td style="padding:24px;text-align:${align};">
                 <p style="margin:0 0 12px;font-size:16px;">${escapeHtml(greeting)}</p>
+                ${input.imageUrl ? `<img src="${escapeHtml(input.imageUrl)}" alt="" width="512" style="display:block;width:100%;max-width:512px;height:auto;border-radius:10px;margin:0 0 16px;" />` : ""}
                 <h1 style="margin:0 0 12px;font-size:22px;color:#9111FF;">${escapeHtml(input.title)}</h1>
                 <p style="margin:0 0 20px;font-size:16px;line-height:1.5;">${escapeHtml(input.body).replace(/\r?\n/g, "<br />")}</p>
                 ${

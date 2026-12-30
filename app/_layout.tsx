@@ -8,6 +8,7 @@ import { useLocaleStore } from "../src/store/locale";
 import { isExpoGo, registerPushNotifications } from "../src/lib/push";
 import { api, flushQueuedRequests, onTranslationsReady } from "../src/lib/api";
 import { useAppUpdates } from "../src/lib/appUpdates";
+import { AnnouncementPopup } from "../src/components/AnnouncementPopup";
 import { colors } from "../src/theme";
 
 const privateRoutes = new Set([
@@ -124,6 +125,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="portal" options={{ headerShown: true, title: translate("GBTF portal") }} />
       </Stack>
+      <AnnouncementPopup allowed={segments[0] === "(tabs)" && String(segments[1] ?? "") !== "create"} />
     </>
   );
 }

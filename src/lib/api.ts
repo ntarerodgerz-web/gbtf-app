@@ -40,6 +40,7 @@ export type SessionUser = {
 type Session = { accessToken: string; refreshToken: string; user: SessionUser };
 
 export type DemoAccount = { role: string; roleName: string; name: string; email: string; place: string; summary: string };
+export type PopupAnnouncement = { id: string; title: string; body: string; category: string; authorName: string | null; priority: string; publishedAt: string | null; images: string[] };
 export type Slideshow = { effect: "slide" | "fade"; seconds: number };
 export type ReviewDecision = "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "RETURNED";
 export type ReportSummary = {
@@ -396,6 +397,12 @@ export const api = {
       };
     }>(`/public/posts/${id}?lang=${encodeURIComponent(language)}`, {}, token);
   },
+  popupAnnouncements(language: string, token?: string) {
+    return request<{ announcements: PopupAnnouncement[] }>(`/public/announcements/popup?lang=${encodeURIComponent(language)}`, {}, token, false, 20000);
+  },
+  announcementSeen(token: string, id: string) {
+    return request<{ ok: boolean }>(`/public/announcements/${encodeURIComponent(id)}/seen`, post({}), token, false, 12000, true);
+  },
   reviewPost(token: string, id: string, decision: "APPROVED" | "REJECTED", note: string) {
     return request<{ id: string; status: string }>(`/public/posts/${encodeURIComponent(id)}/review`, post({ decision, note }), token, false, 20000, true);
   },
@@ -619,11 +626,12 @@ export const api = {
     return request<{
       email: boolean;
       push: boolean;
+      announcements?: boolean;
       emailConfigured: boolean;
       pushRegistered: boolean;
     }>("/notifications/preferences", {}, token);
   },
-  saveNotificationPreferences(token: string, body: { email: boolean; push: boolean }) {
+  saveNotificationPreferences(token: string, body: { email: boolean; push: boolean; announcements?: boolean }) {
     return request<{ ok: boolean }>("/notifications/preferences", { method: "PUT", body: JSON.stringify(body) }, token);
   },
   saveLanguage(token: string, language: string) {

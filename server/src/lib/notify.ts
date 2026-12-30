@@ -15,6 +15,9 @@ type NotifyInput = {
   entityId?: string;
   actionUrl?: string;
   actionLabel?: string;
+  imageUrl?: string;
+  // Wording written by a person, used in place of a fixed message.
+  content?: { title: string; body: string; localized: { title: string; body: string }; full?: string };
 };
 
 async function preferenceEnabled(userId: string, category: string) {
@@ -38,9 +41,9 @@ export async function notifyUser(input: NotifyInput) {
   if (!user) return null;
 
   const language = normalizeLanguage(user.preferredLanguage || "en");
-  const original = notificationCopy("en", input.copyKey, input.vars);
-  let localized = notificationCopy(language, input.copyKey, input.vars);
-  if (language !== "en" && !hasNotificationCopy(language, input.copyKey)) {
+  const original = input.content ?? notificationCopy("en", input.copyKey, input.vars);
+  let localized = input.content?.localized ?? notificationCopy(language, input.copyKey, input.vars);
+  if (!input.content && language !== "en" && !hasNotificationCopy(language, input.copyKey)) {
     const [title, body] = await Promise.all([
       translateShared("Notification", original.title, "en", language, true),
       translateShared("Notification", original.body, "en", language, true),
@@ -82,10 +85,11 @@ export async function notifyUser(input: NotifyInput) {
       to: user.email,
       name,
       title: localized.title,
-      body: localized.body,
+      body: input.content?.full ?? localized.body,
       language,
       actionUrl: input.actionUrl,
       actionLabel: input.actionLabel,
+      imageUrl: input.imageUrl,
     });
     emailStatus = result.status;
     await logDelivery(notification.id, user.id, "EMAIL", result.status, result.detail);

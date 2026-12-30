@@ -32,6 +32,8 @@ meRouter.post("/device", requireAuth, async (req: AuthedRequest, res, next) => {
         pushToken: z.string().trim().min(8).max(200).optional().nullable(),
       })
       .parse(req.body);
+    // A phone belongs to whoever signed in on it last, so it gets each alert once.
+    if (body.pushToken) await prisma.device.updateMany({ where: { pushToken: body.pushToken, userId: { not: req.auth!.sub } }, data: { pushToken: null } });
     const existing = await prisma.device.findFirst({
       where: { userId: req.auth!.sub, platform: body.platform },
     });

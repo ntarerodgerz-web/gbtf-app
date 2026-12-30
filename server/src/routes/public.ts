@@ -5,6 +5,7 @@ import { optionalAuth, requireAuth, type AuthedRequest } from "../middleware/aut
 import { notifyUser } from "../lib/notify.js";
 import { inDemoWorld, inWorld, isDemoId, prisma } from "../lib/prisma.js";
 import { canReviewPosts, postImageIds, reviewableInApp, reviewPostInApp } from "../lib/postReview.js";
+import { markAnnouncementSeen, popupAnnouncements } from "../lib/announcements.js";
 import { streamStoredFile } from "../lib/streamFile.js";
 import { signFileLink, validFileLink } from "../lib/tokens.js";
 import { scheduleTranslationSweep } from "../lib/translationSweep.js";
@@ -271,6 +272,17 @@ export async function buildHome(auth: AuthedRequest["auth"] | null, lang: string
 }
 
 publicRouter.get("/home", optionalAuth, translated((req, lang) => buildHome(req.auth, lang)));
+
+publicRouter.get("/announcements/popup", optionalAuth, translated((req, lang) => popupAnnouncements(req.auth, lang)));
+
+publicRouter.post("/announcements/:id/seen", requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    await markAnnouncementSeen(req.auth!.sub, String(req.params.id));
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
 
 publicRouter.get("/posts/mine", requireAuth, async (req: AuthedRequest, res, next) => {
   try {

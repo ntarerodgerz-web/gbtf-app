@@ -664,29 +664,45 @@ async function loadModify(panel) {
 
   if (state.page === "posts") {
     const data = await api("/admin/cms/posts");
+    const willNotify = (post) => post?.contentType === "ANNOUNCEMENT" && !post.isDemo && !post.publishedAt && !post.broadcast;
     panel.innerHTML = `${pageHead("Announcements and Posts", "Create, schedule, publish, archive, and delete informational content.")}
+      <p class="muted">When an ANNOUNCEMENT is published for the first time, it pops up in the app and is sent to ${data.audience ?? 0} member${data.audience === 1 ? "" : "s"} by email and push notification. Other types are only posted.</p>
       <label>Title <input id="postTitle" /></label>
       <label>Content <textarea id="postBody" rows="5"></textarea></label>
       <label>Type <select id="postType"><option>ANNOUNCEMENT</option><option>NEWS</option><option>POST</option><option>ARTICLE</option><option>VIDEO</option><option>MESSAGE</option><option>LIVESTREAM</option></select></label>
-      <label>Home section <select id="postSection"><option>daily</option><option>news</option><option>announcements</option><option>messages</option><option>videos</option><option>articles</option><option>livestreams</option></select></label>
+      <label>Home section <select id="postSection"><option>announcements</option><option>daily</option><option>news</option><option>messages</option><option>videos</option><option>articles</option><option>livestreams</option></select></label>
       <label>Category <input id="postCategory" /></label>
       <label>Author <input id="postAuthor" /></label>
       <label>Priority <select id="postPriority"><option>NORMAL</option><option>HIGH</option></select></label>
+      <label>Image (optional) <input id="postImage" type="file" accept="image/jpeg,image/png,image/webp,image/gif" /></label>
       <button id="createPost">Save draft</button>
       <button class="danger" id="clearDemo">Remove all DEMO content</button>
       ${data.posts.map((post) => `<article class="card-block"><strong>${escapeHtml(post.title)}</strong> ${badge(post.status)} ${post.isDemo ? badge("DEMO") : ""}
-        <p>${escapeHtml(post.category || "")} · ${escapeHtml(post.authorName || "")} · ${escapeHtml(post.priority || "NORMAL")}</p>
+        <p>${escapeHtml(post.category || "")} · ${escapeHtml(post.authorName || "")} · ${escapeHtml(post.priority || "NORMAL")} · ${escapeHtml(post.contentType)}</p>
+        ${post.broadcast ? `<p class="muted">${post.broadcast.status === "SKIPPED" ? "Published without email or push alerts." : `${post.broadcast.status === "SENDING" ? "Sending alerts..." : "Alerts sent."} Members: ${post.broadcast.people} · Emails: ${post.broadcast.emails}${post.broadcast.emailFailed ? ` (${post.broadcast.emailFailed} failed)` : ""} · Push: ${post.broadcast.pushes}`}</p>` : ""}
         <label>Title <input data-edit-title="${post.id}" value="${escapeHtml(post.title)}" /></label>
         <label>Content <textarea data-edit-body="${post.id}" rows="4">${escapeHtml(post.body)}</textarea></label>
         <div class="actions">
           <button data-save-post="${post.id}">Save changes</button>
           <button data-publish-post="${post.id}">${post.status === "PENDING_REVIEW" ? "Approve" : "Publish"}</button>
           ${post.status === "PENDING_REVIEW" ? `<button class="danger" data-reject-post="${post.id}">Reject</button>` : ""}
+          ${willNotify(post) ? `<button class="ghost" data-publish-post="${post.id}" data-quiet="1">Publish without alerts</button>` : ""}
           <button class="ghost" data-pin-post="${post.id}">${post.pinned ? "Unpin" : "Pin"}</button>
           <button class="ghost" data-archive-post="${post.id}">Archive</button>
         </div></article>`).join("")}`;
+    $("postType").onchange = () => { $("postSection").value = { ANNOUNCEMENT: "announcements", NEWS: "news", POST: "daily", ARTICLE: "articles", VIDEO: "videos", MESSAGE: "messages", LIVESTREAM: "livestreams" }[$("postType").value]; };
     $("createPost").onclick = async () => {
-      await api("/admin/cms/posts", { method: "POST", body: JSON.stringify({ title: $("postTitle").value.trim(), body: $("postBody").value.trim(), contentType: $("postType").value, homeSection: $("postSection").value, category: $("postCategory").value.trim(), authorName: $("postAuthor").value.trim(), priority: $("postPriority").value }) });
+      let featuredImageId;
+      const image = $("postImage").files[0];
+      if (image && $("postTitle").value.trim() && $("postBody").value.trim()) {
+        const form = new FormData();
+        form.append("file", image);
+        form.append("title", $("postTitle").value.trim());
+        form.append("category", "Post images");
+        form.append("visibility", "ADMIN");
+        featuredImageId = (await api("/admin/cms/media", { method: "POST", body: form })).file.id;
+      }
+      await api("/admin/cms/posts", { method: "POST", body: JSON.stringify({ featuredImageId, title: $("postTitle").value.trim(), body: $("postBody").value.trim(), contentType: $("postType").value, homeSection: $("postSection").value, category: $("postCategory").value.trim(), authorName: $("postAuthor").value.trim(), priority: $("postPriority").value }) });
       loadPage();
     };
     $("clearDemo").onclick = async () => {
@@ -703,8 +719,10 @@ async function loadModify(panel) {
     panel.querySelectorAll("[data-publish-post]").forEach((button) => {
       button.onclick = async () => {
         const post = data.posts.find((item) => item.id === button.dataset.publishPost);
-        if (post?.status === "PENDING_REVIEW") await api(`/admin/cms/posts/${button.dataset.publishPost}/approve`, { method: "POST", body: "{}" });
-        else await api(`/admin/cms/posts/${button.dataset.publishPost}`, { method: "PUT", body: JSON.stringify({ status: "PUBLISHED" }) });
+        const notify = !button.dataset.quiet;
+        if (notify && willNotify(post) && !confirm(`Publish "${post.title}" and send it to members by email and push notification?`)) return;
+        if (post?.status === "PENDING_REVIEW") await api(`/admin/cms/posts/${button.dataset.publishPost}/approve`, { method: "POST", body: JSON.stringify({ notify }) });
+        else await api(`/admin/cms/posts/${button.dataset.publishPost}`, { method: "PUT", body: JSON.stringify({ status: "PUBLISHED", notify }) });
         loadPage();
       };
     });

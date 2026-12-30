@@ -195,10 +195,14 @@ export async function publishDueContent() {
     where: { status: "SCHEDULED", scheduledAt: { lte: now }, archivedAt: null },
   });
   for (const post of duePosts) {
-    await prisma.announcement.update({
+    const live = await prisma.announcement.update({
       where: { id: post.id },
       data: { status: "PUBLISHED", published: true, publishedAt: now, scheduledAt: null },
     });
+    const { publishPostImages } = await import("./postReview.js");
+    const { broadcastAnnouncement } = await import("./announcements.js");
+    await publishPostImages(live);
+    await broadcastAnnouncement(live);
   }
 }
 
