@@ -638,7 +638,7 @@ async function loadData(panel) {
 
   if (state.page === "submissions") {
     const data = await api(`/admin/data/submissions?${queryString()}`);
-    panel.innerHTML = tableShell("Forms and Submissions", "Faith, contracts, travel, trainer, beneficiary, calendar, and custom form records.", data.total, ["Submission ID", "Form Name", "Submitted By", "Country", "Submission Date", "Status", "Actions"], data.records.map((item) => `<tr>
+    panel.innerHTML = tableShell("Forms and Submissions", "Faith, contracts, travel, payments, trainer, beneficiary, calendar, and custom form records.", data.total, ["Submission ID", "Form Name", "Submitted By", "Country", "Submission Date", "Status", "Actions"], data.records.map((item) => `<tr>
       <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.formName)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td>
       <td class="actions"><button data-view-sub="${item.kind}:${item.id}">View</button><button class="ghost" data-print-sub="${item.kind}:${item.id}">Print</button><button class="danger" data-archive-sub="${item.kind}:${item.id}">Archive</button></td></tr>`));
     bindTable(() => loadPage());
@@ -648,8 +648,22 @@ async function loadData(panel) {
         const result = await api(`/admin/data/submissions/${kind}/${id}`);
         const record = result.record || {};
         panel.insertAdjacentHTML("beforeend", `<article class="card-block"><p>Original language: <strong>${escapeHtml(record.originalLanguage || "en")}</strong> · ${badge(record.translationStatus || "ORIGINAL")}</p>
-          <div class="actions"><button id="viewEnglishSub">VIEW ENGLISH TRANSLATION</button><button class="ghost" id="viewOriginalSub">VIEW ORIGINAL LANGUAGE</button></div>
+          <div class="actions"><button id="viewEnglishSub">VIEW ENGLISH TRANSLATION</button><button class="ghost" id="viewOriginalSub">VIEW ORIGINAL LANGUAGE</button>${kind === "payment" && record.status === "RECEIVED" ? `<button class="ghost" id="downloadPaymentPdf">Download receipt PDF</button>` : ""}</div>
           <pre id="submissionView">${escapeHtml(JSON.stringify(record.translatedJson || record, null, 2))}</pre></article>`);
+        const pdfButton = $("downloadPaymentPdf");
+        if (pdfButton) {
+          pdfButton.onclick = async () => {
+            const response = await fetch(`/pdfs/payments/${id}`, { headers: { Authorization: `Bearer ${state.token}` } });
+            if (!response.ok) return;
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `gbtf-payment-receipt-${id}.pdf`;
+            link.click();
+            URL.revokeObjectURL(url);
+          };
+        }
         $("viewEnglishSub").onclick = () => {
           $("submissionView").textContent = JSON.stringify(record.translatedJson || record, null, 2);
         };

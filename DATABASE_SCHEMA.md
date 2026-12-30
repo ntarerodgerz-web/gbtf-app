@@ -16,7 +16,9 @@ reports, reporting_periods, church_planter_reports, trainer_reports, national_co
 
 ## Finance and compliance
 
-travel_fund_requests, travel_approvals, contract_templates, contract_versions, signed_contracts, statement_of_faith_versions, faith_acceptances, signatures, last_form_inputs, notifications
+travel_fund_requests, travel_approvals, payment_initiations, contract_templates, contract_versions, signed_contracts, statement_of_faith_versions, faith_acceptances, signatures, last_form_inputs, notifications
+
+Payment initiation records stay `PENDING_RECEIPT` until the funds receiver reviews and signs. The signed PDF receipt is stored for the sender, the receiver, and Super Admin.
 
 Signed Associate Agreements stay `PENDING` until the authorized representative adds name, signature, and date.
 

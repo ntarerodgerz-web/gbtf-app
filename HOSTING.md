@@ -1,14 +1,12 @@
 # Host the GBTF backend on Hostinger
 
-For the meantime, host the API on a `gbtfinafrica.com` subdomain, for example `https://api.gbtfinafrica.com`.
-
-`api.gbtfinafrica.com` is not created yet. Hostinger hPanel login is required to add the subdomain, upload the `server` app, and set environment variables. Hostinger Web and Cloud plans do not host PostgreSQL, so `DATABASE_URL` must point to a PostgreSQL database the Node.js app can reach.
+For the meantime, host the API on `https://app.gbtfinafrica.com`.
 
 PostgreSQL remains the source of truth. Hostinger Web and Cloud plans do not host PostgreSQL, so `DATABASE_URL` must point to a PostgreSQL database that the Node.js app can reach.
 
 ## Hostinger Node.js settings
 
-- Domain: `api.gbtfinafrica.com`
+- Domain: `app.gbtfinafrica.com`
 - Application root: `server`
 - Framework: Express
 - Node.js: 20 or 22
@@ -31,4 +29,4 @@ Set these in the Hostinger Node.js dashboard. Do not commit them.
 
 ## Mobile app
 
-After the API is live, set `EXPO_PUBLIC_API_URL=https://api.gbtfinafrica.com` for Expo and store builds.
+After the API is live, set `EXPO_PUBLIC_API_URL=https://app.gbtfinafrica.com` for Expo and store builds.

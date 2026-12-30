@@ -26,6 +26,9 @@ const copy: Record<string, Record<string, Copy>> = {
     "post.submitted": { title: "Public post waiting for approval", body: "{title} was submitted and is waiting for Super Admin approval." },
     "post.approved": { title: "Public post approved", body: "{title} was approved and is now visible on the GBTF home page." },
     "post.rejected": { title: "Public post not approved", body: "{title} was not approved. Open the GBTF App for details." },
+    "payment.review": { title: "GBTF payment waiting for your review", body: "Payment {reference} of {amount} USD is waiting for your review. Open Review, then sign the receipt." },
+    "payment.received": { title: "GBTF payment receipt signed", body: "{name} signed the receipt for payment {reference}." },
+    "payment.admin": { title: "GBTF payment receipt stored", body: "The signed receipt for payment {reference} is stored on the Super Admin dashboard." },
   },
   fr: {
     "report.submitted": { title: "Rapport reçu", body: "Votre rapport GBTF a été reçu et enregistré dans la base de données GBTF." },
@@ -52,6 +55,9 @@ const copy: Record<string, Record<string, Copy>> = {
     "post.submitted": { title: "Publication publique en attente d'approbation", body: "{title} a été soumise et attend l'approbation du Super Admin." },
     "post.approved": { title: "Publication publique approuvée", body: "{title} a été approuvée et est maintenant visible sur la page d'accueil GBTF." },
     "post.rejected": { title: "Publication publique non approuvée", body: "{title} n'a pas été approuvée. Ouvrez l'application GBTF pour les détails." },
+    "payment.review": { title: "Paiement GBTF en attente de votre examen", body: "Le paiement {reference} de {amount} USD attend votre examen. Ouvrez Examiner, puis signez le reçu." },
+    "payment.received": { title: "Reçu de paiement GBTF signé", body: "{name} a signé le reçu du paiement {reference}." },
+    "payment.admin": { title: "Reçu de paiement GBTF enregistré", body: "Le reçu signé du paiement {reference} est enregistré dans le tableau de bord Super Admin." },
   },
   sw: {
     "report.submitted": { title: "Ripoti imepokelewa", body: "Ripoti yako ya GBTF imepokelewa na kuhifadhiwa kwenye hifadhidata ya GBTF." },
@@ -78,6 +84,9 @@ const copy: Record<string, Record<string, Copy>> = {
     "post.submitted": { title: "Chapisho la umma linasubiri idhini", body: "{title} limetumwa na linasubiri idhini ya Super Admin." },
     "post.approved": { title: "Chapisho la umma limeidhinishwa", body: "{title} limeidhinishwa na sasa linaonekana kwenye ukurasa wa mwanzo wa GBTF." },
     "post.rejected": { title: "Chapisho la umma halikuidhinishwa", body: "{title} halikuidhinishwa. Fungua programu ya GBTF kwa maelezo." },
+    "payment.review": { title: "Malipo ya GBTF yanasubiri ukaguzi wako", body: "Malipo {reference} ya {amount} USD yanasubiri ukaguzi wako. Fungua Kagua, kisha saini risiti." },
+    "payment.received": { title: "Risiti ya malipo ya GBTF imesainiwa", body: "{name} amesaini risiti ya malipo {reference}." },
+    "payment.admin": { title: "Risiti ya malipo ya GBTF imehifadhiwa", body: "Risiti iliyosainiwa ya malipo {reference} imehifadhiwa kwenye dashibodi ya Super Admin." },
   },
   pt: {
     "report.submitted": { title: "Relatório recebido", body: "O seu relatório GBTF foi recebido e guardado na base de dados GBTF." },
@@ -104,6 +113,9 @@ const copy: Record<string, Record<string, Copy>> = {
     "post.submitted": { title: "Publicação pública à espera de aprovação", body: "{title} foi enviada e está à espera da aprovação do Super Admin." },
     "post.approved": { title: "Publicação pública aprovada", body: "{title} foi aprovada e já está visível na página inicial da GBTF." },
     "post.rejected": { title: "Publicação pública não aprovada", body: "{title} não foi aprovada. Abra a aplicação GBTF para ver os detalhes." },
+    "payment.review": { title: "Pagamento GBTF à espera da sua revisão", body: "O pagamento {reference} de {amount} USD está à espera da sua revisão. Abra Rever e depois assine o recibo." },
+    "payment.received": { title: "Recibo de pagamento GBTF assinado", body: "{name} assinou o recibo do pagamento {reference}." },
+    "payment.admin": { title: "Recibo de pagamento GBTF guardado", body: "O recibo assinado do pagamento {reference} está guardado no painel do Super Admin." },
   },
   ar: {
     "report.submitted": { title: "تم استلام التقرير", body: "تم استلام تقرير GBTF الخاص بك وحفظه في قاعدة بيانات GBTF." },
@@ -130,6 +142,9 @@ const copy: Record<string, Record<string, Copy>> = {
     "post.submitted": { title: "منشور عام بانتظار الموافقة", body: "تم إرسال {title} وهو بانتظار موافقة المشرف الأعلى." },
     "post.approved": { title: "تمت الموافقة على المنشور العام", body: "تمت الموافقة على {title} وهو ظاهر الآن في الصفحة الرئيسية لـ GBTF." },
     "post.rejected": { title: "لم تتم الموافقة على المنشور العام", body: "لم تتم الموافقة على {title}. افتح تطبيق GBTF للتفاصيل." },
+    "payment.review": { title: "دفعة GBTF بانتظار مراجعتك", body: "الدفعة {reference} بمبلغ {amount} دولار أمريكي بانتظار مراجعتك. افتح مراجعة ثم وقّع الإيصال." },
+    "payment.received": { title: "تم توقيع إيصال دفعة GBTF", body: "وقّع {name} إيصال الدفعة {reference}." },
+    "payment.admin": { title: "تم حفظ إيصال دفعة GBTF", body: "تم حفظ الإيصال الموقّع للدفعة {reference} في لوحة المشرف الأعلى." },
   },
 };
 

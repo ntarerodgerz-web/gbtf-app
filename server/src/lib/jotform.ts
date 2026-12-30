@@ -20,6 +20,7 @@ export const knownJotformForms = [
   { id: "263475946559072", title: "GBTF Associate Agreement" },
   { id: "263476045802054", title: "National Coordinator Yearly Contract" },
   { id: "263476121364052", title: "African GBTF Director Yearly Contract" },
+  { id: "263626110122039", title: "GBTF Payment Initiation Form" },
 ] as const;
 
 export function jotformConfigured() {

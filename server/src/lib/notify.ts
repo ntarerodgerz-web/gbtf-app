@@ -88,7 +88,12 @@ export async function notifyUser(input: NotifyInput) {
           token,
           title: localized.title,
           body: localized.body,
-          data: { notificationId: notification.id, category: input.category },
+          data: {
+            notificationId: notification.id,
+            category: input.category,
+            entityType: input.entityType ?? "",
+            entityId: input.entityId ?? "",
+          },
         }),
       ),
     );

@@ -28,6 +28,7 @@ adminDataRouter.get("/overview", async (_req, res, next) => {
       beneficiaries,
       events,
       forms,
+      payments,
       pendingReports,
       pendingContracts,
       pendingTravel,
@@ -43,13 +44,14 @@ adminDataRouter.get("/overview", async (_req, res, next) => {
       prisma.phoneBeneficiary.count({ where: { deletedAt: null } }),
       prisma.event.count({ where: { deletedAt: null } }),
       prisma.formSubmission.count({ where: { archivedAt: null } }),
+      prisma.paymentInitiation.count({ where: { archivedAt: null } }),
       prisma.report.count({ where: { deletedAt: null, status: { in: ["SUBMITTED", "UNDER_REVIEW"] } } }),
       prisma.signedContract.count({ where: { archivedAt: null, status: "PENDING" } }),
       prisma.travelFundRequest.count({ where: { archivedAt: null, status: { in: ["SUBMITTED", "UNDER_REVIEW"] } } }),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 6, include: { profile: true } }),
       prisma.report.findMany({ where: { deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 6 }),
     ]);
-    const submissions = faith + contracts + travel + trainers + beneficiaries + events + forms;
+    const submissions = faith + contracts + travel + trainers + beneficiaries + events + forms + payments;
     res.json({
       users,
       submissions,
@@ -216,7 +218,7 @@ adminDataRouter.delete("/users/:id", requireAdminModule("users"), async (req: Au
 adminDataRouter.get("/submissions", async (req, res, next) => {
   try {
     const query = listQuery(req.query as Record<string, unknown>);
-    const [faith, contracts, travel, trainers, beneficiaries, events, forms] = await Promise.all([
+    const [faith, contracts, travel, trainers, beneficiaries, events, forms, payments] = await Promise.all([
       prisma.faithAcceptance.findMany({ where: { archivedAt: null }, include: { user: { include: { profile: { include: { country: true } } } } } }),
       prisma.signedContract.findMany({ where: { archivedAt: null }, include: { version: { include: { template: true } }, user: { include: { profile: { include: { country: true } } } } } }),
       prisma.travelFundRequest.findMany({ where: { archivedAt: null } }),
@@ -224,6 +226,7 @@ adminDataRouter.get("/submissions", async (req, res, next) => {
       prisma.phoneBeneficiary.findMany({ where: { deletedAt: null } }),
       prisma.event.findMany({ where: { deletedAt: null } }),
       prisma.formSubmission.findMany({ where: { archivedAt: null }, include: { form: true } }),
+      prisma.paymentInitiation.findMany({ where: { archivedAt: null } }),
     ]);
     let records = [
       ...faith.map((item) => ({
@@ -252,6 +255,15 @@ adminDataRouter.get("/submissions", async (req, res, next) => {
         submittedAt: item.createdAt,
         status: item.status,
         kind: "travel",
+      })),
+      ...payments.map((item) => ({
+        id: item.id,
+        formName: "GBTF Payment Initiation Form",
+        submittedBy: `${item.managerFirstName} ${item.managerLastName}`,
+        country: item.recipientCountry,
+        submittedAt: item.createdAt,
+        status: item.status,
+        kind: "payment",
       })),
       ...trainers.map((item) => ({
         id: item.id,
@@ -317,6 +329,8 @@ adminDataRouter.get("/submissions/:kind/:id", async (req, res, next) => {
           ? await prisma.signedContract.findUnique({ where: { id }, include: { version: { include: { template: true } } } })
           : kind === "travel"
             ? await prisma.travelFundRequest.findUnique({ where: { id } })
+            : kind === "payment"
+              ? await prisma.paymentInitiation.findUnique({ where: { id } })
             : kind === "trainer"
               ? await prisma.trainer.findUnique({ where: { id } })
               : kind === "beneficiary"
@@ -385,6 +399,7 @@ adminDataRouter.post("/submissions/:kind/:id/archive", async (req: AuthedRequest
     if (kind === "faith") await prisma.faithAcceptance.update({ where: { id }, data: { archivedAt: new Date() } });
     else if (kind === "contract") await prisma.signedContract.update({ where: { id }, data: { archivedAt: new Date() } });
     else if (kind === "travel") await prisma.travelFundRequest.update({ where: { id }, data: { archivedAt: new Date() } });
+    else if (kind === "payment") await prisma.paymentInitiation.update({ where: { id }, data: { archivedAt: new Date() } });
     else if (kind === "trainer") await prisma.trainer.update({ where: { id }, data: { deletedAt: new Date() } });
     else if (kind === "beneficiary") await prisma.phoneBeneficiary.update({ where: { id }, data: { deletedAt: new Date() } });
     else if (kind === "event") await prisma.event.update({ where: { id }, data: { deletedAt: new Date() } });

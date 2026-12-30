@@ -37,6 +37,8 @@ notificationsRouter.get("/", async (req: AuthedRequest, res, next) => {
           pushStatus: item.pushStatus,
           readAt: item.readAt,
           createdAt: item.createdAt,
+          entityType: item.entityType,
+          entityId: item.entityId,
         };
       }),
     });

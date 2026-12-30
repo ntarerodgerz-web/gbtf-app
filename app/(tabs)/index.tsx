@@ -181,6 +181,7 @@ export default function HomeScreen() {
             .filter((section) => section.visible)
             .map((section) => {
               if (section.code === "member") {
+                if (!user) return null;
                 return (
                   <View key={section.code} style={styles.block}>
                     <Text style={[styles.blockTitle, rtl && styles.rtl]}>{translate(section.originalTitle || section.title)}</Text>
@@ -194,11 +195,6 @@ export default function HomeScreen() {
                         </Pressable>
                       ))}
                     </View>
-                    {!user ? (
-                      <Pressable onPress={() => router.push("/login")} style={styles.signIn}>
-                        <Text style={styles.signInText}>{translate("signIn")}</Text>
-                      </Pressable>
-                    ) : null}
                   </View>
                 );
               }
@@ -407,9 +403,11 @@ export default function HomeScreen() {
             ))}
           </View>
         ) : null}
-        <Pressable onPress={() => router.push("/pages/menu")} style={styles.more}>
-          <Text style={styles.moreText}>{translate("All GBTF pages")}</Text>
-        </Pressable>
+        {user ? (
+          <Pressable onPress={() => router.push("/pages/menu")} style={styles.more}>
+            <Text style={styles.moreText}>{translate("All GBTF pages")}</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.footer}>
           <Image source={require("../../assets/gbtf-wordmark.jpg")} style={styles.footerLogo} resizeMode="contain" />
           <Pressable onPress={() => Linking.openURL(home?.website || "https://gbtfinafrica.com")}>

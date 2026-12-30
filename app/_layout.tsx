@@ -18,6 +18,9 @@ const privateRoutes = new Set([
   "faith-form",
   "contract-form",
   "contract-countersign",
+  "payment-form",
+  "payment-review",
+  "payment-list",
   "portal",
 ]);
 
@@ -49,6 +52,22 @@ export default function RootLayout() {
     api.saveLanguage(token, language).catch(() => undefined);
     registerPushNotifications(token).catch(() => undefined);
   }, [token, language]);
+
+  useEffect(() => {
+    let remove: (() => void) | undefined;
+    import("expo-notifications")
+      .then((Notifications) => {
+        const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+          const data = response.notification.request.content.data as { entityType?: string; entityId?: string };
+          if (data?.entityType === "PaymentInitiation" && data.entityId) {
+            router.push(`/payment-review?id=${data.entityId}`);
+          }
+        });
+        remove = () => sub.remove();
+      })
+      .catch(() => undefined);
+    return () => remove?.();
+  }, [router]);
 
   useEffect(() => {
     I18nManager.allowRTL(true);
@@ -99,6 +118,9 @@ export default function RootLayout() {
         <Stack.Screen name="faith-form" options={{ headerShown: true, title: translate("Statement of Faith") }} />
         <Stack.Screen name="contract-form" options={{ headerShown: true, title: translate("GBTF Contract") }} />
         <Stack.Screen name="contract-countersign" options={{ headerShown: true, title: translate("Representative signature") }} />
+        <Stack.Screen name="payment-form" options={{ headerShown: true, title: translate("GBTF Payment Initiation Form") }} />
+        <Stack.Screen name="payment-review" options={{ headerShown: true, title: translate("Review") }} />
+        <Stack.Screen name="payment-list" options={{ headerShown: true, title: translate("GBTF Payment Initiation Form") }} />
         <Stack.Screen name="pages/[slug]" options={{ headerShown: true, title: "GBTF" }} />
         <Stack.Screen name="pages/menu" options={{ headerShown: true, title: translate("GBTF App") }} />
         <Stack.Screen name="content/[slug]" options={{ headerShown: true, title: "GBTF" }} />

@@ -49,6 +49,7 @@ const defaultPages = [
   { slug: "trainer-info", title: "GBTF Trainer info", kind: "NATIVE", nativeRoute: "/trainer-form", jotformUrl: "https://app.jotform.com/242156829331558/page/24" },
   { slug: "create-post", title: "Create a post", kind: "EXTERNAL", nativeRoute: "/pages/create-post", jotformUrl: "https://app.jotform.com/242156829331558/page/53" },
   { slug: "travel-funds", title: "Trainers travel funds request form", kind: "NATIVE", nativeRoute: "/travel-form", jotformUrl: "https://app.jotform.com/242156829331558/page/58" },
+  { slug: "payment-initiation", title: "GBTF Payment Initiation Form", kind: "NATIVE", nativeRoute: "/payment-list", jotformUrl: "https://form.jotform.com/263626110122039" },
   { slug: "calendar", title: "GBTF Calendar", kind: "NATIVE", nativeRoute: "/calendar-form", jotformUrl: "https://app.jotform.com/242156829331558/page/39" },
   { slug: "reports", title: "GBTF Reports", kind: "NATIVE", nativeRoute: "/reports", jotformUrl: "https://app.jotform.com/242156829331558/page/30" },
   { slug: "phone-beneficiary", title: "GBTF Phone Beneficiary Log Form", kind: "NATIVE", nativeRoute: "/beneficiary-form", jotformUrl: "https://app.jotform.com/242156829331558/page/57" },
@@ -77,6 +78,7 @@ const defaultMenus = {
     { label: "GBTF Trainer info", icon: "people", href: "/trainer-form" },
     { label: "Create a post", icon: "create", href: "/pages/create-post" },
     { label: "Trainers travel funds request form", icon: "airplane", href: "/travel-form" },
+    { label: "GBTF Payment Initiation Form", icon: "card", href: "/payment-list" },
     { label: "GBTF Calendar", icon: "calendar", href: "/calendar-form" },
     { label: "GBTF Reports", icon: "document-text", href: "/reports" },
     { label: "GBTF Phone Beneficiary Log Form", icon: "call", href: "/beneficiary-form" },
@@ -124,18 +126,33 @@ export async function ensureCmsDefaults() {
       update: {},
       create: { code, title: code === "bottom" ? "Bottom navigation" : code === "home" ? "Home cards" : "All pages" },
     });
-    const count = await prisma.appMenuItem.count({ where: { menuId: menu.id } });
-    if (count) continue;
-    await prisma.appMenuItem.createMany({
-      data: items.map((item, index) => ({
-        menuId: menu.id,
-        label: item.label,
-        icon: item.icon,
-        href: item.href,
-        sortOrder: index,
-        visible: true,
-      })),
-    });
+    const existingItems = await prisma.appMenuItem.findMany({ where: { menuId: menu.id } });
+    if (!existingItems.length) {
+      await prisma.appMenuItem.createMany({
+        data: items.map((item, index) => ({
+          menuId: menu.id,
+          label: item.label,
+          icon: item.icon,
+          href: item.href,
+          sortOrder: index,
+          visible: true,
+        })),
+      });
+      continue;
+    }
+    for (const [index, item] of items.entries()) {
+      if (existingItems.some((saved) => saved.href === item.href)) continue;
+      await prisma.appMenuItem.create({
+        data: {
+          menuId: menu.id,
+          label: item.label,
+          icon: item.icon,
+          href: item.href,
+          sortOrder: index,
+          visible: true,
+        },
+      });
+    }
   }
 }
 

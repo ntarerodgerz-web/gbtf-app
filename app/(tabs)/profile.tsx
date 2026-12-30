@@ -33,7 +33,7 @@ export default function ProfileScreen() {
   const language = useLocaleStore((state) => state.language);
   const name = user?.profile ? `${user.profile.firstName} ${user.profile.lastName}` : translate("GBTF user");
   const [notifications, setNotifications] = useState<
-    { id: string; title: string; body: string; readAt: string | null; createdAt: string }[]
+    { id: string; title: string; body: string; readAt: string | null; createdAt: string; entityType?: string | null; entityId?: string | null }[]
   >([]);
   const [prefs, setPrefs] = useState({ email: true, push: true });
   const [delivery, setDelivery] = useState({ emailConfigured: false, pushRegistered: false });
@@ -127,7 +127,8 @@ export default function ProfileScreen() {
                   onPress={() => {
                     if (token) api.readNotification(token, item.id).catch(() => undefined);
                     setNotifications((current) => current.map((row) => (row.id === item.id ? { ...row, readAt: row.readAt ?? new Date().toISOString() } : row)));
-                    if (item.title.includes("Associate Agreement") || item.title.includes("accord") || item.title.includes("اتفاقية")) router.push("/(tabs)");
+                    if (item.entityType === "PaymentInitiation" && item.entityId) router.push(`/payment-review?id=${item.entityId}`);
+                    else if (item.title.includes("Associate Agreement") || item.title.includes("accord") || item.title.includes("اتفاقية")) router.push("/(tabs)");
                   }}
                   style={styles.notice}
                 >

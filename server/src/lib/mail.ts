@@ -67,6 +67,7 @@ export async function sendNotificationEmail(input: {
   title: string;
   body: string;
   language: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
 }) {
   if (!emailConfigured()) {
     return { status: "SKIPPED", detail: "SMTP is not configured." };
@@ -116,6 +117,7 @@ export async function sendNotificationEmail(input: {
       subject: `GBTF: ${input.title}`,
       text: `${greeting}\n\n${input.title}\n\n${input.body}\n\n${copy.open}\n${copy.reason}\n${copy.org}\nhttps://gbtfinafrica.com`,
       html,
+      attachments: input.attachments,
     });
     return { status: "SENT", detail: null };
   } catch (error) {

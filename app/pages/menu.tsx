@@ -8,6 +8,7 @@ const pages = [
   { title: "GBTF Trainer info", href: "/trainer-form" },
   { title: "Create a post", href: "/pages/create-post" },
   { title: "Trainers travel funds request form", href: "/travel-form" },
+  { title: "GBTF Payment Initiation Form", href: "/payment-list" },
   { title: "GBTF Calendar", href: "/calendar-form" },
   { title: "GBTF Reports", href: "/reports" },
   { title: "GBTF Phone Beneficiary Log Form", href: "/beneficiary-form" },

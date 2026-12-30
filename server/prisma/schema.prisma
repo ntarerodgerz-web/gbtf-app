@@ -54,6 +54,11 @@ enum TravelRequestStatus {
   REJECTED
 }
 
+enum PaymentReceiptStatus {
+  PENDING_RECEIPT
+  RECEIVED
+}
+
 model User {
   id                 String     @id @default(uuid())
   email              String     @unique
@@ -73,6 +78,8 @@ model User {
   regionAssignments  UserRegionAssignment[]
   reports            Report[]
   travelRequests     TravelFundRequest[]
+  sentPayments       PaymentInitiation[] @relation("PaymentSender")
+  receivedPayments   PaymentInitiation[] @relation("PaymentReceiver")
   faithAcceptances   FaithAcceptance[]
   signedContracts    SignedContract[]
   notifications      Notification[]
@@ -1074,6 +1081,41 @@ model Conversation {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   posts            ConversationPost[]
+}
+
+model PaymentInitiation {
+  id                       String               @id @default(uuid())
+  senderUserId             String?
+  receiverUserId           String?
+  status                   PaymentReceiptStatus @default(PENDING_RECEIPT)
+  uniquePaymentReference   String               @unique
+  recipientFirstName       String
+  recipientLastName        String
+  recipientEmail           String
+  recipientCountry         String
+  paymentAmountUsd         Decimal              @db.Decimal(12, 2)
+  amountLocalCurrency      Decimal?             @db.Decimal(12, 2)
+  currencySent             String
+  paymentDate              DateTime
+  paymentMethod            String
+  transactionReference     String?
+  managerFirstName         String
+  managerLastName          String
+  managerEmail             String
+  initiatorVerified        Boolean              @default(false)
+  notes                    String?
+  termsAccepted            Boolean              @default(false)
+  receiverFirstName        String?
+  receiverLastName         String?
+  receiverSignatureFileId  String?
+  receiverSignedAt         DateTime?
+  receiptPdfFileId         String?
+  jotformFormId            String?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  archivedAt               DateTime?
+  sender                   User?                @relation("PaymentSender", fields: [senderUserId], references: [id])
+  receiver                 User?                @relation("PaymentReceiver", fields: [receiverUserId], references: [id])
 }
 
 model ConversationPost {

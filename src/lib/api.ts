@@ -308,9 +308,64 @@ export const api = {
     }, token);
   },
   notifications(token: string, language = "en") {
-    return request<{ notifications: { id: string; title: string; body: string; readAt: string | null; createdAt: string }[] }>(
-      `/notifications?lang=${encodeURIComponent(language)}`,
-      {},
+    return request<{
+      notifications: {
+        id: string;
+        title: string;
+        body: string;
+        readAt: string | null;
+        createdAt: string;
+        entityType?: string | null;
+        entityId?: string | null;
+      }[];
+    }>(`/notifications?lang=${encodeURIComponent(language)}`, {}, token);
+  },
+  submitPayment(token: string, body: Record<string, unknown>) {
+    return request<{ payment: { id: string; uniquePaymentReference: string; status: string } }>(
+      "/payments",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    );
+  },
+  myPayments(token: string) {
+    return request<{
+      payments: {
+        id: string;
+        uniquePaymentReference: string;
+        recipientFirstName: string;
+        recipientLastName: string;
+        status: string;
+        paymentAmountUsd: number;
+      }[];
+    }>("/payments/mine", {}, token);
+  },
+  payment(token: string, id: string) {
+    return request<{
+      payment: {
+        id: string;
+        status: string;
+        uniquePaymentReference: string;
+        recipientFirstName: string;
+        recipientLastName: string;
+        recipientEmail: string;
+        recipientCountry: string;
+        paymentAmountUsd: number;
+        amountLocalCurrency: number | null;
+        currencySent: string;
+        paymentDate: string;
+        paymentMethod: string;
+        transactionReference: string | null;
+        managerFirstName: string;
+        managerLastName: string;
+        managerEmail: string;
+        notes: string | null;
+      };
+    }>(`/payments/${id}`, {}, token);
+  },
+  signPayment(token: string, id: string, body: Record<string, unknown>) {
+    return request<{ payment: { id: string; uniquePaymentReference: string; status: string } }>(
+      `/payments/${id}/sign`,
+      { method: "POST", body: JSON.stringify(body) },
       token,
     );
   },

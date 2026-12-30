@@ -42,6 +42,7 @@ export const resourceItems = [
   { title: "Associates Contract", subtitle: "GBTF Associate Contract form", href: "/contract-form?kind=ASSOCIATE_CONTRACT" },
   { title: "Phone Beneficiary Log", subtitle: "National Coordinator beneficiary records", href: "/beneficiary-form" },
   { title: "Trainer info", subtitle: "GBTF Trainers Details", href: "/trainer-form" },
+  { title: "GBTF Payment Initiation Form", subtitle: "Record a payment and collect the signed receipt", href: "/payment-list" },
 ] as const;
 
 export const reportRoles = [

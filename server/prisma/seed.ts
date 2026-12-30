@@ -37,6 +37,7 @@ const permissions = [
   "admin.data",
   "posts.create",
   "posts.approve",
+  "payments.initiate",
 ];
 
 const rolePermissions: Record<string, string[]> = {
@@ -46,7 +47,7 @@ const rolePermissions: Record<string, string[]> = {
   national_coordinator: ["reports.review", "reports.view_scope", "contracts.view", "resources.view", "beneficiaries.submit"],
   gbtf_trainer: ["reports.submit", "travel.submit", "contracts.sign", "resources.view"],
   church_planter: ["reports.submit", "contracts.sign", "resources.view"],
-  financial_manager: ["travel.review", "resources.view", "audit.view", "admin.data"],
+  financial_manager: ["travel.review", "resources.view", "audit.view", "admin.data", "payments.initiate"],
   general_user: ["resources.view"],
 };
 

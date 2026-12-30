@@ -16,6 +16,7 @@ import { eventsRouter } from "./routes/events.js";
 import { reportsRouter } from "./routes/reports.js";
 import { trainersRouter } from "./routes/trainers.js";
 import { travelRouter } from "./routes/travel.js";
+import { paymentsRouter } from "./routes/payments.js";
 import { contractsRouter } from "./routes/contracts.js";
 import { faithRouter } from "./routes/faith.js";
 import { filesRouter } from "./routes/files.js";
@@ -58,6 +59,7 @@ export function createApp() {
   app.use("/public", publicRouter);
   app.use("/reports", reportsRouter);
   app.use("/travel-requests", travelRouter);
+  app.use("/payments", paymentsRouter);
   app.use("/trainers", trainersRouter);
   app.use("/phone-beneficiaries", beneficiariesRouter);
   app.use("/events", eventsRouter);

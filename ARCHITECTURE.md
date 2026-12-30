@@ -18,4 +18,4 @@ The native interface uses the current Play icon colours:
 
 ## Hosting
 
-Hostinger suitability is not confirmed. Local PostgreSQL and the local API are the current development setup. Expo is used for the mobile app.
+The backend is planned for `https://app.gbtfinafrica.com` on Hostinger for the meantime. PostgreSQL remains the source of truth and must be reachable from that Node.js app. Local PostgreSQL and the local API are the current development setup. Expo is used for the mobile app.

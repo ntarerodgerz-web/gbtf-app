@@ -54,6 +54,16 @@ The API recalculates totals from the recovered GBTF rules: motorcycle gas or bus
 
 `GET /travel-requests/mine` lists the signed-in user's requests.
 
+## Payments
+
+`POST /payments` records a GBTF Payment Initiation Form. Financial managers and Super Admin can submit.
+
+`GET /payments/mine` lists payments the signed-in user sent or received.
+
+`GET /payments/:id` opens one payment for review.
+
+`POST /payments/:id/sign` lets the funds receiver sign the receipt. After signing, `GET /pdfs/payments/:id` returns the PDF receipt.
+
 ## Trainers
 
 `GET /trainers/me`

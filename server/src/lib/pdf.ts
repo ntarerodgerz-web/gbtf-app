@@ -311,6 +311,41 @@ export async function buildContractPdf(contractId: string) {
   return { buffer: await done, filename: `gbtf-contract-${signed.id}.pdf` };
 }
 
+export async function buildPaymentReceiptPdf(paymentId: string) {
+  const payment = await prisma.paymentInitiation.findUnique({ where: { id: paymentId } });
+  if (!payment) return null;
+  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const done = collect(doc);
+  await addHeader(doc, "GBTF Payment Receipt");
+  addTable(doc, [
+    ["Unique Payment Reference", payment.uniquePaymentReference],
+    ["Recipient Full Name", `${payment.recipientFirstName} ${payment.recipientLastName}`],
+    ["Recipient Email", payment.recipientEmail],
+    ["Recipient Country", payment.recipientCountry],
+    ["Payment Amount", `${Number(payment.paymentAmountUsd).toFixed(2)} USD`],
+    ["Amount in Local Currency", payment.amountLocalCurrency == null ? "" : String(Number(payment.amountLocalCurrency))],
+    ["Currency Sent", payment.currencySent],
+    ["Payment Date", formatDate(payment.paymentDate)],
+    ["Payment Method", payment.paymentMethod],
+    ["Transaction Reference", payment.transactionReference ?? ""],
+    ["Financial Manager Full Name", `${payment.managerFirstName} ${payment.managerLastName}`],
+    ["Financial Manager Email", payment.managerEmail],
+    ["Initiator Verification Status", payment.initiatorVerified ? "Verified before sending" : ""],
+    ["Notes", payment.notes ?? ""],
+    ["Status", payment.status === "RECEIVED" ? "Received" : "Waiting for receiver signature"],
+  ]);
+  doc.moveDown();
+  doc.font("Helvetica").fontSize(10).fillColor("#1F1630").text("I confirm that I have verified the payment details before sending funds.");
+  doc.moveDown();
+  doc.font("Helvetica-Bold").fontSize(11).text("Funds receiver signature");
+  drawSignature(doc, await loadSignature(payment.receiverSignatureFileId), 50, doc.y + 6, 240, 90);
+  doc.y += 100;
+  addLabeledValue(doc, "Funds receiver name", payment.receiverFirstName ? `${payment.receiverFirstName} ${payment.receiverLastName}` : "Pending");
+  addLabeledValue(doc, "Funds receiver date", payment.receiverSignedAt ? formatDate(payment.receiverSignedAt) : "Pending");
+  doc.end();
+  return { buffer: await done, filename: `gbtf-payment-receipt-${payment.uniquePaymentReference.replace(/[^a-zA-Z0-9._-]/g, "_")}.pdf` };
+}
+
 export async function buildFaithPdf(acceptanceId: string) {
   const acceptance = await prisma.faithAcceptance.findUnique({
     where: { id: acceptanceId },
