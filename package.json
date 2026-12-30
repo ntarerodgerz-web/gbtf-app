@@ -10,8 +10,8 @@
     "build:configure": "eas build:configure",
     "ios": "expo run:ios",
     "api": "npm --prefix server run dev",
-    "build": "npm ci --prefix server && npm run build --prefix server",
-    "postinstall": "npm ci --prefix server && npm run build --prefix server",
+    "build": "npm ci --prefix server --include=dev && npm run build --prefix server",
+    "postinstall": "npm ci --prefix server --include=dev && npm run build --prefix server",
     "api:test": "npm --prefix server test"
   },
   "dependencies": {
