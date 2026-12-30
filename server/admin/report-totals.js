@@ -53,7 +53,7 @@
         }
         if (!preview && !ui.picked) ui.tab = data.layout.tab;
         ui.opens = data.layout.opens;
-        ui.view = data.layout.mapView;
+        ui.view = data.layout.mapArea;
       }
       ui.data = data;
       textCols = data.columns.map((c) => [c.key, c.label]);
@@ -269,7 +269,7 @@
       chart: `<section class="rt-chart"><h3>${esc(d.chart.title)}</h3>
         <div class="rt-legend">${set.map(([, c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")}</div>
         <div class="rt-plot"></div></section>`,
-      map: `<section class="rt-mapbox"><h3>${esc(d.layout.mapTitle)} <small>${esc(metric(d.metric).label)} by ${esc(d.layout.groups.country.toLowerCase())}</small></h3><div class="rt-map" data-map></div></section>`,
+      map: `<section class="rt-mapbox"><h3>${esc(d.layout.mapTitle)} <small>${d.mapKey.focus && d.layout.mapArea === "auto" ? `${esc(d.mapKey.focus.name)} · ` : ""}${esc(metric(d.metric).label)} by ${esc(d.layout.groups.country.toLowerCase())}</small></h3><div class="rt-map" data-map></div></section>`,
       ranked: `<div class="rt-lower">
         <section><h3>${esc(d.chart.ranked)}</h3>
           <div class="rt-scroll"><table class="rt-mini"><thead><tr><th></th><th>${esc(d.groupLabel)}</th>${set.map(([, , l]) => `<th class="n">${esc(l)}</th>`).join("")}</tr></thead>
@@ -375,9 +375,16 @@
     const shapes = new Map(worldMap.map((s) => [s.n, s]));
     const canPick = d.options.country.length > 0;
     const chosen = d.selected.country && d.map.find((m) => m.country === d.selected.country);
-    const view = k.views[ui.view] ? ui.view : "World";
+    const focus = k.focus;
+    // The map follows the filters until another area is picked above it.
+    const scope = [d.selected.continent, d.selected.region, d.selected.country, d.selected.person, d.selected.church].join("|");
+    if (ui.scope !== undefined && ui.scope !== scope && d.layout.mapArea === "auto") ui.view = "auto";
+    ui.scope = scope;
+    const view = ui.view === "auto" ? (focus ? "auto" : "World") : k.views[ui.view] ? ui.view : "World";
+    const views = focus ? ["auto", ...Object.keys(k.views).filter((v) => v !== focus.name)] : Object.keys(k.views);
+    const inside = view === "auto" ? new Set(focus.inside) : null;
 
-    let [x0, y0, x1, y1] = k.views[view];
+    let [x0, y0, x1, y1] = view === "auto" ? focus.box : k.views[view];
     if (view !== "World") {
       // Keep every reported country of that continent in view.
       for (const [n] of by) {
@@ -385,7 +392,7 @@
         if (s?.c !== view) continue;
         x0 = Math.min(x0, s.p[0] - 40); y0 = Math.min(y0, s.p[1] - 40); x1 = Math.max(x1, s.p[0] + 40); y1 = Math.max(y1, s.p[1] + 40);
       }
-      const ratio = 2;
+      const ratio = Math.min(2, Math.max(1.1, (box.clientWidth - 26) / mapHeights[d.layout.mapSize]));
       let w = x1 - x0, h = y1 - y0;
       if (w / h < ratio) w = h * ratio; else h = w / ratio;
       [x0, y0, x1, y1] = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, (x0 + x1 + w) / 2, (y0 + y1 + h) / 2];
@@ -396,15 +403,40 @@
 
     const land = [], marks = [];
     let dots = false;
+    const dotted = new Set();
     for (const s of worldMap) {
       const m = by.get(s.n);
       if (!m) {
-        if (s.d) land.push(`<path d="${s.d}" fill="${k.none}" data-tip="${esc(s.n)}: no reports"/>`);
+        if (s.d) land.push(`<path d="${s.d}" fill="${k.none}" ${inside && !inside.has(s.n) ? 'fill-opacity="0.4" ' : ""}data-tip="${esc(s.n)}: no reports"/>`);
         continue;
       }
       const small = !s.d || k.dots && Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]) < unit * 16;
       if (small) dots = true;
+      if (small) dotted.add(s.n);
       marks.push(`<g data-tip="${esc(describe(m))}" ${canPick ? `data-country="${esc(m.country)}"` : ""} class="${chosen === m ? "on" : ""}">${s.d ? `<path d="${s.d}" fill="${m.color}"/>` : ""}${small ? `<circle cx="${s.p[0]}" cy="${s.p[1]}" r="${unit * 5}" fill="${m.color}"/>` : ""}</g>`);
+    }
+    const names = [];
+    if (view !== "World" && k.names) {
+      // Sized in screen pixels, skipping names that would overlap.
+      const px = w / Math.max(280, Math.min(box.clientWidth - 26, mapHeights[d.layout.mapSize] * (w / h)));
+      const taken = [];
+      const short = { "Democratic Republic of the Congo": "DR Congo", "Central African Republic": "C. African Rep." };
+      for (const [n, m] of [...by].sort((p, q) => q[1].values[key] - p[1].values[key])) {
+        const s = shapes.get(n);
+        if (!s) continue;
+        const [cx, cy] = s.p;
+        if (cx < x0 || cx > x1 || cy < y0 || cy > y1) continue;
+        const text = short[m.country] || m.country;
+        const tw = (text.length * 6.4 + 8) * px, th = 16 * px, gap = unit * 5 + 3 * px;
+        const fits = !dotted.has(n) && s.b[2] - s.b[0] >= tw * 0.7 && s.b[3] - s.b[1] >= th;
+        if (!fits && by.size > 1) continue;
+        const spots = fits ? [[cx - tw / 2, cy - th / 2]] : [[s.b[2] + gap, cy - th / 2], [s.b[0] - gap - tw, cy - th / 2]];
+        const spot = spots.map(([x, y]) => [Math.min(Math.max(x, x0 + 2 * px), x1 - tw - 2 * px), Math.min(Math.max(y, y0 + 2 * px), y1 - th - 2 * px)])
+          .find(([x, y]) => !taken.some((t) => x < t[2] && x + tw > t[0] && y < t[3] && y + th > t[1]));
+        if (!spot) continue;
+        taken.push([spot[0], spot[1], spot[0] + tw, spot[1] + th]);
+        names.push(`<text x="${spot[0] + tw / 2}" y="${spot[1] + th / 2}" font-size="${12 * px}" stroke-width="${3 * px}">${esc(text)}</text>`);
+      }
     }
     const swatch = (color, text) => `<li><i style="background:${color}"></i>${esc(text)}</li>`;
     const listed = [...d.map].sort((a, b) => b.values[key] - a.values[key] || b.reports - a.reports || a.country.localeCompare(b.country));
@@ -413,8 +445,8 @@
     const when = d.period.id === "all" ? "all time" : d.period.label;
 
     box.innerHTML = `
-      ${d.layout.showMapViews ? `<div class="rt-views" role="group" aria-label="Map area">${Object.keys(k.views).map((v) => `<button class="${v === view ? "on" : ""}" data-view="${esc(v)}" aria-pressed="${v === view}">${esc(v)}</button>`).join("")}</div>` : ""}
-      <div class="rt-canvas"><svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Map of ${esc(label)} by country">${land.join("")}${marks.join("")}</svg>
+      ${d.layout.showMapViews ? `<div class="rt-views" role="group" aria-label="Map area">${views.map((v) => `<button class="${v === view ? "on" : ""}" data-view="${esc(v)}" aria-pressed="${v === view}">${esc(v === "auto" ? focus.name : v)}</button>`).join("")}</div>` : ""}
+      <div class="rt-canvas"><svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Map of ${esc(label)} by country">${land.join("")}${marks.join("")}<g class="rt-names" aria-hidden="true">${names.join("")}</g></svg>
         <div class="rt-tip" data-readout>${esc(hint)}</div></div>
       ${k.legend ? `<div class="rt-key">
         <strong>What the colors mean</strong>

@@ -6,7 +6,7 @@ import { cell, reportDate, safe } from "./reportExport.js";
 import { totalsFilename } from "./reportNames.js";
 import type { ReportSettings } from "./reportSettings.js";
 import { defaultTotalsSettings, inkOn } from "./totalsSettings.js";
-import { mapColor, worldMap } from "./worldMap.js";
+import { fade, focusOn, mapColor, shortName, worldMap } from "./worldMap.js";
 import { countingNote, type Totals, type TotalsKey } from "./reportTotals.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -277,7 +277,17 @@ export async function totalsPdf(data: Totals, settings: ReportSettings) {
     if (map.length) {
       const { none, zero, views } = data.mapKey;
       const what = labelOf(data, chart.metric);
-      write(`Map: ${what} by ${look.groups.country.toLowerCase()}`, mapX, mapY, mapW, { size: 10, bold: true });
+      const values = new Map<string, number>();
+      const names = new Map<string, string>();
+      for (const item of data.map) {
+        if (!item.shape) continue;
+        values.set(item.shape, (values.get(item.shape) ?? 0) + item.values[chart.metric]);
+        names.set(item.shape, item.country);
+      }
+      const shown = map.filter((shape) => values.has(shape.n));
+      const fixed = pdf.mapArea === "auto" || pdf.mapArea === "World" ? "" : pdf.mapArea;
+      const focus = pdf.mapArea === "auto" ? data.mapKey.focus : fixed ? focusOn(fixed, map.filter((s) => s.c === fixed), shown.filter((s) => s.c === fixed), fixed) : null;
+      write(`Map${focus ? ` of ${focus.name}` : ""}: ${what} by ${look.groups.country.toLowerCase()}`, mapX, mapY, mapW, { size: 10, bold: true });
       const keys = look.map.legend ? [...chart.bands.map((band) => [band.color, band.label]), [zero, `Reports, but 0 ${what.toLowerCase()}`], [none, "No reports"]] : [];
       let kx = 0;
       let ky = 0;
@@ -292,33 +302,57 @@ export async function totalsPdf(data: Totals, settings: ReportSettings) {
         return spot;
       });
       const legendH = keys.length ? Math.max(34, ky + 23) : 0;
-      const values = new Map<string, number>();
-      for (const item of data.map) if (item.shape) values.set(item.shape, (values.get(item.shape) ?? 0) + item.values[chart.metric]);
-      let [x0, y0, x1, y1] = views[pdf.mapView];
-      if (pdf.mapView !== "World") {
-        for (const shape of map) {
-          if (shape.c !== pdf.mapView || !values.has(shape.n)) continue;
-          [x0, y0, x1, y1] = [Math.min(x0, shape.p[0] - 40), Math.min(y0, shape.p[1] - 40), Math.max(x1, shape.p[0] + 40), Math.max(y1, shape.p[1] + 40)];
-        }
-      }
+      const [x0, y0, x1, y1] = focus ? focus.box : views.World;
+      const inside = new Set(focus?.inside ?? []);
+      const outside = fade(none);
       const box = { x: mapX, y: mapY + 16, w: mapW, h: mapH - legendH };
       if (!beside) box.h = Math.min(box.h, (box.w * (y1 - y0)) / (x1 - x0) + 10);
       const scale = Math.min(box.w / (x1 - x0), box.h / (y1 - y0));
-      const small = pdf.mapView === "World" ? 60 : 6 / scale;
+      const small = focus ? 6 / scale : 60;
+      const ox = box.x + (box.w - (x1 - x0) * scale) / 2 - x0 * scale;
+      const oy = box.y + (box.h - (y1 - y0) * scale) / 2 - y0 * scale;
+      const dotted = (shape: (typeof map)[number]) => !shape.d || (look.map.dots && (focus ? Math.max(shape.b[2] - shape.b[0], shape.b[3] - shape.b[1]) : shape.b[2] - shape.b[0]) < small);
       doc.save();
       doc.rect(box.x, box.y, box.w, box.h).fill("#FBFBFB");
       doc.rect(box.x, box.y, box.w, box.h).clip();
-      doc.translate(box.x + (box.w - (x1 - x0) * scale) / 2, box.y + (box.h - (y1 - y0) * scale) / 2).scale(scale).translate(-x0, -y0);
+      doc.translate(ox, oy).scale(scale);
+      const edge = (focus ? 0.5 : 0.25) / scale;
+      // Colored countries go last so their outlines stay whole.
       for (const shape of map) {
-        if (!shape.d) continue;
-        const value = values.get(shape.n);
-        doc.path(shape.d).lineWidth(0.25 / scale).fillAndStroke(value === undefined ? none : mapColor(value, chart.bands, zero), "#FFFFFF");
+        if (!shape.d || values.has(shape.n)) continue;
+        doc.path(shape.d).lineWidth(edge).fillAndStroke(focus && !inside.has(shape.n) ? outside : none, "#FFFFFF");
       }
-      for (const shape of map) {
-        const value = values.get(shape.n);
-        if (value !== undefined && (!shape.d || (look.map.dots && shape.b[2] - shape.b[0] < small))) doc.circle(shape.p[0], shape.p[1], 2 / scale).lineWidth(0.4 / scale).fillAndStroke(mapColor(value, chart.bands, zero), "#333333");
+      for (const shape of shown) {
+        if (shape.d) doc.path(shape.d).lineWidth(edge).fillAndStroke(mapColor(values.get(shape.n)!, chart.bands, zero), focus ? "#777777" : "#FFFFFF");
+      }
+      for (const shape of shown) {
+        if (dotted(shape)) doc.circle(shape.p[0], shape.p[1], 2 / scale).lineWidth(0.4 / scale).fillAndStroke(mapColor(values.get(shape.n)!, chart.bands, zero), "#333333");
       }
       doc.restore();
+      if (focus && look.map.names) {
+        const taken: number[][] = [];
+        const size = 6.5;
+        for (const shape of [...shown].sort((a, b) => values.get(b.n)! - values.get(a.n)!)) {
+          const text = shortName(names.get(shape.n)!);
+          const w = measure(text, size) + 4;
+          const h = 8;
+          const cx = ox + shape.p[0] * scale;
+          const cy = oy + shape.p[1] * scale;
+          if (cx < box.x || cx > box.x + box.w || cy < box.y || cy > box.y + box.h) continue;
+          // Names go on countries big enough to hold them, so they do not hide the colors.
+          const sw = (shape.b[2] - shape.b[0]) * scale, sh = (shape.b[3] - shape.b[1]) * scale;
+          const fits = !dotted(shape) && sw >= w * 1.1 && sh >= h * 1.8;
+          if (!fits && shown.length > 1) continue;
+          const spots = fits ? [[cx - w / 2, cy - h / 2]] : [[ox + shape.b[2] * scale + 4, cy - h / 2], [ox + shape.b[0] * scale - w - 4, cy - h / 2]];
+          const spot = spots
+            .map(([x, top]) => [Math.min(Math.max(x, box.x + 2), box.x + box.w - w - 2), Math.min(Math.max(top, box.y + 2), box.y + box.h - h - 2)])
+            .find(([x, top]) => !taken.some((t) => x < t[2] && x + w > t[0] && top < t[3] && top + h > t[1]));
+          if (!spot) continue;
+          taken.push([spot[0], spot[1], spot[0] + w, spot[1] + h]);
+          const color = fits ? inkOn(mapColor(values.get(shape.n)!, chart.bands, zero)) : ink;
+          write(text, spot[0] - 2, spot[1] + 1.3, w + 4, { size, align: "center", color });
+        }
+      }
       doc.lineWidth(0.6).rect(box.x, box.y, box.w, box.h).strokeColor("#CCCCCC").stroke();
       for (const spot of placed) {
         const top = box.y + box.h + 6 + spot.y;

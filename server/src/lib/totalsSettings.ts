@@ -44,6 +44,7 @@ const required = (max = 80) => line(max).refine((value) => value.length > 0, "Th
 const fileWord = required(32).refine((value) => /[A-Za-z0-9]/.test(value.normalize("NFKD")), "Use at least one Latin letter or digit.");
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Choose a valid color.");
 const flag = z.boolean();
+const mapArea = z.enum(["auto", ...mapAreas]);
 const cards = z.enum(["compact", "classic"]);
 const int = (min: number, max: number) => z.number().int("Enter a whole number.").min(min, `Enter ${min} or more.`).max(max, `Enter ${max} or fewer.`);
 const note = z.string().trim().max(600, "Use 600 characters or fewer.");
@@ -78,6 +79,7 @@ export const totalsSchema = z.object({
     zero: color,
     none: color,
     dots: flag,
+    names: flag,
     legend: flag,
   }),
   sheet: ordered({ label: required(40) }),
@@ -87,7 +89,7 @@ export const totalsSchema = z.object({
     source: z.enum(["combined", "CHURCH_PLANTER_MONTHLY", "TRAINER_QUARTERLY", "NATIONAL_COORDINATOR", "REGIONAL_DIRECTOR", "CONTINENTAL_DIRECTOR"]),
     group: z.enum(groupKeys),
     metric: z.enum(metricKeys),
-    mapView: z.enum(mapAreas),
+    mapArea,
     sections: ordered({}),
     filters: record(filterKeys, flag),
     showDates: flag,
@@ -108,7 +110,7 @@ export const totalsSchema = z.object({
     pageSize: z.enum(["A4", "LETTER", "A3"]),
     orientation: z.enum(["landscape", "portrait"]),
     metric: z.enum(["follow", ...metricKeys]),
-    mapView: z.enum(mapAreas),
+    mapArea,
     mapSide: z.enum(["right", "left"]),
     showDates: flag,
     showFilters: flag,
@@ -157,7 +159,7 @@ export const defaultTotalsSettings: TotalsSettings = {
   showReports: true,
   stripes: true,
   chart: { pairs: true, values: true, first: "#4285F4", second: "#EA4335", saved: "Saved", baptized: "Baptized" },
-  map: { palette: "green", low: "#B5E3B8", high: "#0B5A2A", zero: "#F2B134", none: "#E3E5E8", dots: true, legend: true },
+  map: { palette: "green", low: "#B5E3B8", high: "#0B5A2A", zero: "#F2B134", none: "#E3E5E8", dots: true, names: true, legend: true },
   sheet: Object.entries(sheetColumns).map(([key, label]) => ({ key, enabled: true, label })),
   screen: {
     tab: "summary",
@@ -165,7 +167,7 @@ export const defaultTotalsSettings: TotalsSettings = {
     source: "combined",
     group: "country",
     metric: "saved",
-    mapView: "World",
+    mapArea: "auto",
     sections: sectionKeys.map((key) => ({ key, enabled: true })),
     filters: { continent: true, region: true, country: true, person: true, church: true, source: true, status: true },
     showDates: true,
@@ -186,7 +188,7 @@ export const defaultTotalsSettings: TotalsSettings = {
     pageSize: "A4",
     orientation: "landscape",
     metric: "saved",
-    mapView: "World",
+    mapArea: "auto",
     mapSide: "right",
     showDates: true,
     showFilters: true,
@@ -218,6 +220,17 @@ export function inheritedTotals(headings: Record<string, unknown>) {
     labels: { total: pick("total", base.labels.total), unspecified: pick("unspecified", base.labels.unspecified) },
     pdf: { pageSize: pick("pageSize", base.pdf.pageSize), footer: pick("footer", base.pdf.footer), showFooterDate: pick("showFooterDate", base.pdf.showFooterDate), note: pick("note", "") },
   };
+}
+
+// Before the map followed the filters, "World" was the default. A continent chosen back then is kept.
+export function upgradeTotals(saved: unknown) {
+  if (!saved || typeof saved !== "object") return saved;
+  const copy = { ...(saved as Record<string, any>) };
+  for (const part of ["screen", "pdf"]) {
+    const old = copy[part];
+    if (old && typeof old === "object" && old.mapArea === undefined && old.mapView && old.mapView !== "World") copy[part] = { ...old, mapArea: old.mapView };
+  }
+  return copy;
 }
 
 function tidy<T extends { key: string }>(items: T[], known: T[]) {

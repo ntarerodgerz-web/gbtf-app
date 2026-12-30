@@ -2,14 +2,14 @@ import type { Prisma, ReportType } from "@prisma/client";
 import { z } from "zod";
 import { continentForCountry, continentNames } from "./continents.js";
 import { AppError } from "./errors.js";
-import { canonicalCountry, regionForArea } from "./geography.js";
+import { canonicalCountry, countriesInRegion, regionForArea, regionForCountry } from "./geography.js";
 import { inDemoWorld } from "./prisma.js";
 import { hasFullDataAccess, reportScope } from "./reportAccess.js";
 import { applyRules, availableSources, inPeriod, loadEntries, periodParts, periodRange, scopeWhere, type Entry } from "./reportCompile.js";
 import { fillTemplate, reportSettings, snapshotMetrics, sourceKinds, sourceMetrics, type ReportSettings, type SourceKind } from "./reportSettings.js";
 import type { AccessClaims } from "./tokens.js";
 import { groupKeys, inkOn, metricKeys, paletteOf, totalsMetrics, type Group, type SheetColumn, type TotalsKey, type TotalsSettings } from "./totalsSettings.js";
-import { mapBands, mapColor, mapViews, shapeFor } from "./worldMap.js";
+import { focusOn, mapBands, mapColor, mapViews, shapeFor, worldMap, type MapFocus, type Shape } from "./worldMap.js";
 
 export { groupOptions, totalsMetrics, type TotalsKey } from "./totalsSettings.js";
 
@@ -327,7 +327,7 @@ function totalsLayout(look: TotalsSettings, dateFormat: string) {
   return {
     ...screen,
     // A change here makes an open report start again from the new defaults.
-    opens: [screen.tab, screen.period, screen.source, screen.group, screen.metric, screen.mapView].join("|"),
+    opens: [screen.tab, screen.period, screen.source, screen.group, screen.metric, screen.mapArea].join("|"),
     labels,
     groups,
     mapTitle: look.headings.map,
@@ -350,6 +350,33 @@ function totalsLayout(look: TotalsSettings, dateFormat: string) {
     showReports: look.showReports,
     chartValues: look.chart.values,
   };
+}
+
+const shapesOf = (names: string[]) => [...new Set(names.map((name) => shapeFor(name)).filter((shape): shape is Shape => Boolean(shape)))];
+
+// Zooms the map to the narrowest place the report is limited to.
+function mapFocus(all: TotalsRow[], used: TotalsRow[], selected: Record<string, string>, context: TotalsContext): MapFocus | null {
+  const reported = shapesOf(used.map((row) => row.country));
+  const moved = new Map(context.level === "region" ? [] : context.settings.areas.regionOverrides.map((item) => [canonicalCountry(item.country).toLowerCase(), item.region]));
+  const inRegions = (regions: string[]) => {
+    const keys = new Set(regions.map(keyOf));
+    const known = regions.flatMap((region) => countriesInRegion(region)).filter((country) => !moved.has(country.toLowerCase()));
+    const added = [...moved].filter(([, region]) => keys.has(keyOf(region))).map(([country]) => country);
+    const seen = all.filter((row) => row.country && keys.has(keyOf(row.region))).map((row) => row.country);
+    // Custom regions are drawn around the countries reported in them.
+    return known.length || added.length ? focusOn(regions.join(", "), shapesOf([...known, ...added, ...seen]), reported) : focusOn(regions.join(", "), [], shapesOf(seen));
+  };
+  if (selected.country) return focusOn(selected.country, [], shapesOf([selected.country]));
+  if (selected.person || selected.church) {
+    const name = selected.church || selected.person;
+    if (reported.length) return focusOn(reported.length === 1 ? used.find((row) => shapeFor(row.country))!.country : name, [], reported);
+  }
+  if (selected.region) return inRegions([selected.region]);
+  if (selected.continent) return focusOn(selected.continent, worldMap().filter((shape) => shape.c === selected.continent), reported, selected.continent);
+  if (context.level === "region" && context.places.length) return inRegions(context.places);
+  if (context.level === "country" && context.places.length) return focusOn(context.places.join(", "), [], shapesOf(context.places));
+  if (context.settings.areas.africaOnly) return focusOn("Africa", worldMap().filter((shape) => shape.c === "Africa" || regionForCountry(shape.n)), reported, "Africa");
+  return null;
 }
 
 export type TotalsContext = { settings: ReportSettings; types: SourceKind[]; level: "all" | "region" | "country"; places: string[]; home: string; now?: Date };
@@ -492,7 +519,7 @@ export function buildTotals(all: TotalsRow[], query: TotalsQuery, context: Total
     skipped,
     table: table.map(({ order: _order, ...row }) => row),
     map: places.map((row) => ({ country: row.label, reports: row.reports, values: row.values, shape: shapeFor(row.country)?.n ?? "", color: mapColor(row.values[metric], bands, look.map.zero) })),
-    mapKey: { bands, none: look.map.none, zero: look.map.zero, shade: palette.name, dots: look.map.dots, legend: look.map.legend, views: mapViews, elsewhere },
+    mapKey: { bands, none: look.map.none, zero: look.map.zero, shade: palette.name, dots: look.map.dots, names: look.map.names, legend: look.map.legend, views: mapViews, focus: mapFocus(all, used, selected, context), elsewhere },
     sheet: sortRows(rows, query).map((row) => ({
       id: row.id,
       date: dateText(row),

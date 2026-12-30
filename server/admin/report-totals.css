@@ -154,3 +154,5 @@
 .rt-metrics.compact .rt-metric.on { background: #fff; border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
 .rs-sample .tiles.compact { gap: 4px; padding: 6px; }
 .rs-sample .tiles.compact span { background: #f7f7f8; color: #444; border: 1px solid #dddde0; border-top: 3px solid; border-radius: 3px; padding: 4px 3px; }
+.rt-names { pointer-events: none; }
+.rt-names text { fill: #1a1a1a; stroke: #fff; stroke-linejoin: round; paint-order: stroke; text-anchor: middle; dominant-baseline: central; font-weight: 600; }

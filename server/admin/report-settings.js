@@ -58,7 +58,8 @@
   const tint = (path, label, o = {}) => text(path, label, { ...o, type: "color" });
   const checks = (...items) => `<div class="rs-checks">${items.join("")}</div>`;
   const shownMetrics = (keep) => draft.totals.metrics.filter((m) => m.enabled || m.key === keep).map((m) => [m.key, m.label || meta.totals.metrics[m.key]]);
-  const mapAreas = () => meta.totals.areas.map((a) => [a, a === "World" ? "Whole world" : a]);
+  const mapAreas = () => [["auto", "Zoom to the selected area"], ...meta.totals.areas.map((a) => [a, a === "World" ? "Always the whole world" : `Always ${a}`])];
+  const areaHint = "Follows the Continent, Region, and Country filters, and shows the whole world when none is chosen.";
   const mover = (path, index, count) => `<div class="actions"><button type="button" class="ghost" data-shift="${path}" data-index="${index}" data-by="-1" aria-label="Move up" ${index ? "" : "disabled"}>↑</button><button type="button" class="ghost" data-shift="${path}" data-index="${index}" data-by="1" aria-label="Move down" ${index < count - 1 ? "" : "disabled"}>↓</button></div>`;
   const orderList = (path, names, o = {}) => get(path).map((item, i, list) => {
     const p = `${path}.${i}`, name = names[item.key];
@@ -149,6 +150,7 @@
         tint(m + "none", "Countries with no reports"),
         check(m + "legend", "Show what the colors mean"),
         check(m + "dots", "Mark small countries with a dot"),
+        check(m + "names", "Show country names when zoomed in"),
       ));
     },
     screen() {
@@ -161,7 +163,7 @@
         select(s + "source", "Reports from", [["combined", draft.totals.labels.combined], ...sources]),
         select(s + "group", "Group by", Object.entries(draft.totals.groups)),
         select(s + "metric", "Total in the chart and map", shownMetrics(now.metric)),
-        select(s + "mapView", "Map area", mapAreas()),
+        select(s + "mapArea", "Map area", mapAreas(), { hint: areaHint }),
         select(s + "cards", "Totals card style", cardStyles),
       )) + card("Sections", "Choose which parts appear and in what order.", orderList(s + "sections", sectionNames) + grid(
         select(s + "chartSize", "Chart height", sizes),
@@ -198,7 +200,7 @@
       )) + card("Chart and map", "", grid(
         select(p + "metric", "Total shown", [["follow", "Whatever is selected on screen"], ...shownMetrics(draft.totals.pdf.metric)]),
         number(p + "chartBars", "Most groups in the chart", 4, 30),
-        select(p + "mapView", "Map area", mapAreas()),
+        select(p + "mapArea", "Map area", mapAreas(), { hint: areaHint }),
         select(p + "mapSide", "Map position", [["right", "Right of the ranked table"], ["left", "Left of the ranked table"]]),
       )) + card("Notes and footer", "", grid(
         text(p + "footer", "Footer text", { max: 120, hint: "Leave empty to hide it." }),

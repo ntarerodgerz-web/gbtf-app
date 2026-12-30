@@ -119,3 +119,5 @@ export async function resolvePlace(countryName?: string | null, area?: string | 
   const chosen = await findRegion(regionForArea(area));
   return { countryId: country?.id ?? null, regionId: country?.regionId ?? chosen?.id ?? null };
 }
+
+export const countriesInRegion = (region: string) => regionCountries[regionForArea(region) || region] ?? [];

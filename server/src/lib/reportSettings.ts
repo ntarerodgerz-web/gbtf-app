@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AppError } from "./errors.js";
 import { canonicalCountry, regionForArea, regionForCountry } from "./geography.js";
 import { inWorld, prisma } from "./prisma.js";
-import { checkTotals, defaultTotalsSettings, inheritedTotals, totalsSchema, totalsTokens } from "./totalsSettings.js";
+import { checkTotals, defaultTotalsSettings, inheritedTotals, totalsSchema, totalsTokens, upgradeTotals } from "./totalsSettings.js";
 
 const KEY = "reports.settings";
 
@@ -312,7 +312,7 @@ const readable = (part: string) =>
   /^[A-Z_]+$/.test(part) ? defaultReportSettings.headings.reportTitles[part as keyof ReportSettings["headings"]["reportTitles"]] ?? part : part.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 
 export function parseReportSettings(input: unknown): ReportSettings {
-  const given = isObject(input) && !input.totals && isObject(input.headings) ? { ...input, totals: inheritedTotals(input.headings) } : input;
+  const given = isObject(input) && !input.totals && isObject(input.headings) ? { ...input, totals: inheritedTotals(input.headings) } : isObject(input) && input.totals ? { ...input, totals: upgradeTotals(input.totals) } : input;
   const result = schema.safeParse(merge(defaultReportSettings, given));
   if (!result.success) {
     const issue = result.error.issues[0];

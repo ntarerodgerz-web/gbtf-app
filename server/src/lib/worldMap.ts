@@ -87,10 +87,46 @@ export function mapColor(value: number, bands: MapBand[], zero = mapColors.zero)
 // The whole world, or one continent, in map units.
 export const mapViews: Record<string, [number, number, number, number]> = {
   World: [0, 170, 3600, 1960],
-  Africa: [1540, 900, 2420, 1700],
+  Africa: [1600, 910, 2340, 1700],
   Asia: [2040, 680, 3280, 1440],
   Europe: [1540, 400, 2260, 960],
   "North America": [120, 200, 1500, 1260],
   Oceania: [2900, 1300, 3600, 1860],
   "South America": [960, 1170, 1480, 1930],
 };
+
+export type MapBox = [number, number, number, number];
+// The part of the map a report is about. "inside" lists its countries; empty means the whole world.
+export type MapFocus = { name: string; box: MapBox; inside: string[] };
+
+const span = (shape: Shape) => Math.max(shape.b[2] - shape.b[0], shape.b[3] - shape.b[1]);
+
+export function focusOn(name: string, members: Shape[], reported: Shape[], continent = ""): MapFocus | null {
+  const inside = [...new Set([...members, ...reported])];
+  let box: MapBox;
+  if (continent && mapViews[continent] && continent !== "World") {
+    box = [...mapViews[continent]];
+    // Keep every reported country of that continent in view.
+    for (const { p } of reported) box = [Math.min(box[0], p[0] - 40), Math.min(box[1], p[1] - 40), Math.max(box[2], p[0] + 40), Math.max(box[3], p[1] + 40)];
+    return { name, box, inside: inside.map((shape) => shape.n) };
+  }
+  // Far-off islands only widen the view when they have reports.
+  const framed = [...new Set([...members.filter((shape) => span(shape) >= 12), ...reported])];
+  const list = framed.length ? framed : inside;
+  if (!list.length) return null;
+  const [x0, y0, x1, y1] = [Math.min(...list.map((s) => s.b[0])), Math.min(...list.map((s) => s.b[1])), Math.max(...list.map((s) => s.b[2])), Math.max(...list.map((s) => s.b[3]))];
+  const world = mapViews.World;
+  if (x1 - x0 > (world[2] - world[0]) * 0.6) return null;
+  // Some surroundings stay visible, especially around a single small country.
+  const pad = list.length === 1 ? 1.5 : 1.12;
+  const w = Math.max(120, (x1 - x0) * pad);
+  const h = Math.max(80, (y1 - y0) * pad);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  box = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2].map(Math.round) as MapBox;
+  return { name, box, inside: inside.map((shape) => shape.n) };
+}
+export function fade(hex: string, share = 0.6) {
+  return `#${[1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (255 - v) * share).toString(16).padStart(2, "0"); }).join("")}`;
+}
+
+export const shortName = (name: string) => ({ "Democratic Republic of the Congo": "DR Congo", "Central African Republic": "C. African Rep.", "United States of America": "United States" })[name] ?? name;

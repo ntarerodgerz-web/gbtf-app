@@ -107,7 +107,7 @@ test("totals report settings shape the report and its downloads", async () => {
       map: { palette: "custom", low: "#FFFFFF", high: "#000000", zero: "#FF0000" },
       sheet: [{ key: "contact", label: "Contact", enabled: false }],
       screen: { group: "region", metric: "students" },
-      pdf: { metric: "follow", orientation: "portrait", mapView: "Africa", showPageNumbers: true, fileWord: "Mine" },
+      pdf: { metric: "follow", orientation: "portrait", mapArea: "Africa", showPageNumbers: true, fileWord: "Mine" },
       csv: { showHeader: false, separator: "semicolon" },
     },
   });
@@ -123,4 +123,21 @@ test("totals report settings shape the report and its downloads", async () => {
   assert.ok(totalsFile(data, settings, "summary").includes("Mine"));
   assert.ok((await totalsPdf(data, settings)).length > 1000);
   assert.throws(() => parseReportSettings({ totals: { metrics: [{ key: "saved", label: "S", color: "#000000", enabled: false }] } }), /hidden/);
+});
+
+test("the map zooms to the selected area", async () => {
+  const focus = (query: object, extra = {}) => buildTotals(rows, { period: "all", ...query }, { ...context, ...extra }).mapKey.focus;
+  assert.equal(focus({}), null);
+  assert.equal(focus({ continent: "Africa" })!.name, "Africa");
+  const east = focus({ region: "East & Central Africa" })!;
+  assert.ok(east.inside.includes("Kenya") && !east.inside.includes("Malawi"));
+  assert.ok(east.box[2] - east.box[0] < 600);
+  const [x, y] = shapeFor("Malawi")!.p;
+  const one = focus({ country: "Malawi" })!.box;
+  assert.ok(one[0] < x && x < one[2] && one[1] < y && y < one[3]);
+  assert.equal(focus({ person: "Ben Phiri" })!.name, "Malawi");
+  assert.equal(focus({}, { level: "region", places: ["Southern Africa"] })!.name, "Southern Africa");
+  assert.equal(parseReportSettings({ totals: { pdf: { mapView: "World" }, screen: { mapView: "Asia" } } }).totals.pdf.mapArea, "auto");
+  assert.equal(parseReportSettings({ totals: { screen: { mapView: "Asia" } } }).totals.screen.mapArea, "Asia");
+  assert.ok((await totalsPdf(buildTotals(rows, { period: "all", region: "East & Central Africa" }, context), defaultReportSettings)).length > 1000);
 });
