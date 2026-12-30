@@ -61,7 +61,12 @@ export async function discoverJotform() {
     throw new AppError(400, "JOTFORM_KEY_MISSING", "Set JOTFORM_API_KEY on the server before importing Jotform records.");
   }
 
-  const forms = await jotformGet<{ id: string; title: string }[]>("/user/forms?limit=1000");
+  const forms: { id: string; title: string }[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await jotformGet<{ id: string; title: string }[]>(`/user/forms?limit=100&offset=${offset}`);
+    forms.push(...page);
+    if (page.length < 100) break;
+  }
   let discovered = 0;
   for (const form of forms) {
     await prisma.jotformForm.upsert({

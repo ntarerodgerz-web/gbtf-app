@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -60,6 +60,7 @@ export default function HomeScreen() {
   const [original, setOriginal] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
+  const [refreshing, setRefreshing] = useState(false);
   const searchRef = useRef<TextInput>(null);
   const params = useLocalSearchParams<{ search?: string }>();
   const canCountersign = Boolean(
@@ -68,21 +69,37 @@ export default function HomeScreen() {
     ),
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      loadConfig(token ?? undefined, language).catch(() => undefined);
-      refreshLanguages().catch(() => undefined);
+  const loadHome = useCallback(async () => {
+    await Promise.all([
+      loadConfig(token ?? undefined, language).catch(() => undefined),
+      refreshLanguages().catch(() => undefined),
       api
         .publicHome(language, token ?? undefined)
         .then(setHome)
-        .catch(() => undefined);
-      if (!token || !canCountersign) return;
-      api
-        .pendingContracts(token)
-        .then((result) => setPending(result.contracts))
-        .catch(() => undefined);
-    }, [token, canCountersign, loadConfig, language, refreshLanguages]),
+        .catch(() => undefined),
+      token && canCountersign
+        ? api
+            .pendingContracts(token)
+            .then((result) => setPending(result.contracts))
+            .catch(() => undefined)
+        : Promise.resolve(),
+    ]);
+  }, [token, canCountersign, loadConfig, language, refreshLanguages]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadHome().catch(() => undefined);
+    }, [loadHome]),
   );
+
+  async function onRefresh() {
+    setRefreshing(true);
+    try {
+      await loadHome();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   const sections = useMemo(
     () => (home?.sections?.length ? [...home.sections].sort((a, b) => a.sortOrder - b.sortOrder) : []),
@@ -157,7 +174,10 @@ export default function HomeScreen() {
     <View style={styles.brand}>
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <AppHeader onSearch={focusSearch} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.white} colors={[colors.primary]} />}
+      >
         <View style={styles.hero}>
           <Image source={require("../../assets/gbtf-wordmark.jpg")} style={styles.wordmark} resizeMode="contain" />
         </View>
@@ -456,7 +476,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  welcome: { backgroundColor: "#F7F4FB", borderRadius: 16, padding: spacing.md, gap: 8 },
+  welcome: { backgroundColor: "#F5F1FA", borderRadius: 16, padding: spacing.md, gap: 8 },
   search: {
     borderWidth: 1,
     borderColor: colors.border,

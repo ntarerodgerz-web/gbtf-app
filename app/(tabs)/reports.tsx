@@ -42,7 +42,17 @@ export default function ReportsScreen() {
   if (!token) return <AuthRequired title="GBTF Reports" />;
 
   return (
-    <Screen title="GBTF Reports" subtitle="Reporting digitally">
+    <Screen
+      title="GBTF Reports"
+      subtitle="Reporting digitally"
+      onRefresh={() => {
+        if (!token) return;
+        return api
+          .myReports(token)
+          .then((result) => setRecent(result.reports))
+          .catch(() => undefined);
+      }}
+    >
       <DropdownField
         label="Select your GBTF Role first"
         required

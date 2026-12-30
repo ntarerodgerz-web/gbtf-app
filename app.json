@@ -34,7 +34,7 @@
     },
     "android": {
       "package": "com.gbtf.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#9111FF"
@@ -72,12 +72,19 @@
         }
       ],
       "expo-sqlite",
-      "expo-font"
+      "expo-font",
+      "expo-updates"
     ],
     "web": {
       "bundler": "metro",
       "output": "single",
       "favicon": "./assets/icon.png"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/6df60bb0-a748-479e-bdbb-fb6ffd077172"
     },
     "experiments": {
       "typedRoutes": true

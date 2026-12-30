@@ -1,0 +1,92 @@
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ios-ipa.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "app.json"
+      - "app/**"
+      - "src/**"
+      - "assets/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_API_URL: https://app.gbtfinafrica.com
+      CI: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate native iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install
+
+      - name: Build unsigned iPhone app
+        run: |
+          WORKSPACE=$(find ios -name "*.xcworkspace" -maxdepth 1 | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=$(find ios/build/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "No iPhone app bundle was produced"
+            exit 1
+          fi
+          rm -rf Payload GBTF-App-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry GBTF-App-unsigned.ipa Payload
+          ls -lh GBTF-App-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GBTF-App-unsigned-ipa
+          path: GBTF-App-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish IPA download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view gbtf-ios >/dev/null 2>&1; then
+            gh release upload gbtf-ios GBTF-App-unsigned.ipa --clobber
+          else
+            gh release create gbtf-ios GBTF-App-unsigned.ipa --title "GBTF iOS test IPA" --notes "Unsigned GBTF iPhone IPA for testing. Install with Sideloadly or a similar tool and a free Apple ID. The signature lasts 7 days."
+          fi

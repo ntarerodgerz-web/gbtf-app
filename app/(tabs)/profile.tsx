@@ -58,7 +58,23 @@ export default function ProfileScreen() {
   );
 
   return (
-    <Screen title="Profile" subtitle="Your GBTF account, role, language, and session.">
+    <Screen
+      title="Profile"
+      subtitle="Your GBTF account, role, language, and session."
+      onRefresh={async () => {
+        if (!token) return;
+        await refreshUser().catch(() => undefined);
+        const [notes, preferences] = await Promise.all([
+          api.notifications(token, language).catch(() => null),
+          api.notificationPreferences(token).catch(() => null),
+        ]);
+        if (notes) setNotifications(notes.notifications);
+        if (preferences) {
+          setPrefs({ email: preferences.email, push: preferences.push });
+          setDelivery({ emailConfigured: preferences.emailConfigured, pushRegistered: preferences.pushRegistered });
+        }
+      }}
+    >
       <LanguageSelector />
       {!user ? (
         <Pressable onPress={() => router.push("/login")} style={styles.button}>

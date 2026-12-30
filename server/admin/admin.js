@@ -103,6 +103,8 @@ function setCrumbs() {
 }
 
 function tableShell(title, subtitle, total, headers, rows, extras = "") {
+  const pageSize = 100;
+  const pages = Math.max(1, Math.ceil(Number(total || 0) / pageSize));
   return `${pageHead(title, subtitle)}
     <div class="toolbar">
       <input id="search" placeholder="Search" value="${escapeHtml(state.query.search)}" />
@@ -114,7 +116,7 @@ function tableShell(title, subtitle, total, headers, rows, extras = "") {
     </div>
     <p><strong>${total}</strong> records</p>
     <div class="table-wrap"><table><thead><tr>${headers.map((item) => `<th>${item}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>
-    <div class="pager"><button id="prevPage" class="ghost">Previous</button><span>Page ${state.query.page}</span><button id="nextPage" class="ghost">Next</button></div>`;
+    <div class="pager"><button id="prevPage" class="ghost">Previous</button><span>Page ${state.query.page} of ${pages}</span><button id="nextPage" class="ghost">Next</button></div>`;
 }
 
 function bindTable(reload, exportPath) {
@@ -154,6 +156,7 @@ function queryString() {
     country: state.query.country,
     from: state.query.from,
     page: String(state.query.page),
+    pageSize: "100",
     language: state.query.language || "",
   });
   return params.toString();
@@ -638,7 +641,7 @@ async function loadData(panel) {
 
   if (state.page === "submissions") {
     const data = await api(`/admin/data/submissions?${queryString()}`);
-    panel.innerHTML = tableShell("Forms and Submissions", "Faith, contracts, travel, payments, trainer, beneficiary, calendar, and custom form records.", data.total, ["Submission ID", "Form Name", "Submitted By", "Country", "Submission Date", "Status", "Actions"], data.records.map((item) => `<tr>
+    panel.innerHTML = tableShell("Forms and Submissions", "Native GBTF records and every imported Jotform submission, including forms that are not yet mapped to a native table.", data.total, ["Submission ID", "Form Name", "Submitted By", "Country", "Submission Date", "Status", "Actions"], data.records.map((item) => `<tr>
       <td>${escapeHtml(item.id.slice(0, 8))}</td><td>${escapeHtml(item.formName)}</td><td>${escapeHtml(item.submittedBy)}</td><td>${escapeHtml(item.country)}</td><td>${String(item.submittedAt).slice(0, 10)}</td><td>${badge(item.status)}</td>
       <td class="actions"><button data-view-sub="${item.kind}:${item.id}">View</button><button class="ghost" data-print-sub="${item.kind}:${item.id}">Print</button><button class="danger" data-archive-sub="${item.kind}:${item.id}">Archive</button></td></tr>`));
     bindTable(() => loadPage());

@@ -10,6 +10,9 @@ on:
       - "package.json"
       - "package-lock.json"
       - "app.json"
+      - "app/**"
+      - "src/**"
+      - "assets/**"
 
 permissions:
   contents: write

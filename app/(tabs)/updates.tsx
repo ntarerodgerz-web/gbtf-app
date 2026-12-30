@@ -13,23 +13,27 @@ export default function UpdatesScreen() {
   const translate = useLocaleStore((state) => state.t);
   const [posts, setPosts] = useState<Awaited<ReturnType<typeof api.publicHome>>["posts"]>([]);
 
+  const loadPosts = useCallback(() => {
+    return api
+      .publicHome(language)
+      .then((home) =>
+        setPosts(
+          home.posts.filter((post) =>
+            ["ANNOUNCEMENT", "NEWS", "POST", "MESSAGE", "ARTICLE"].includes(post.contentType),
+          ),
+        ),
+      )
+      .catch(() => undefined);
+  }, [language]);
+
   useFocusEffect(
     useCallback(() => {
-      api
-        .publicHome(language)
-        .then((home) =>
-          setPosts(
-            home.posts.filter((post) =>
-              ["ANNOUNCEMENT", "NEWS", "POST", "MESSAGE", "ARTICLE"].includes(post.contentType),
-            ),
-          ),
-        )
-        .catch(() => undefined);
-    }, [language]),
+      loadPosts();
+    }, [loadPosts]),
   );
 
   return (
-    <Screen title="Updates" subtitle="Public GBTF announcements, news, and updates.">
+    <Screen title="Updates" subtitle="Public GBTF announcements, news, and updates." onRefresh={loadPosts}>
       {posts.length ? (
         posts.map((post) => (
           <Pressable key={post.id} onPress={() => router.push(`/posts/${post.id}` as never)} style={styles.card}>

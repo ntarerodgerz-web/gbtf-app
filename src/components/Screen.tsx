@@ -1,7 +1,9 @@
-import { ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ReactNode, useCallback, useState } from "react";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "./AppHeader";
+import { useAppConfig } from "../store/appConfig";
+import { useAuthStore } from "../store/auth";
 import { useLocaleStore } from "../store/locale";
 import { colors, spacing } from "../theme";
 
@@ -9,18 +11,44 @@ export function Screen({
   title,
   subtitle,
   children,
+  onRefresh,
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
+  onRefresh?: () => Promise<unknown> | unknown;
 }) {
   const rtl = useLocaleStore((state) => state.rtl);
   const translate = useLocaleStore((state) => state.t);
+  const language = useLocaleStore((state) => state.language);
+  const refreshLanguages = useLocaleStore((state) => state.refreshLanguages);
+  const token = useAuthStore((state) => state.accessToken);
+  const loadConfig = useAppConfig((state) => state.load);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadConfig(token ?? undefined, language).catch(() => undefined),
+        refreshLanguages().catch(() => undefined),
+        Promise.resolve(onRefresh?.()).catch(() => undefined),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [language, loadConfig, onRefresh, refreshLanguages, token]);
+
   return (
     <View style={styles.brand}>
       <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
         <AppHeader />
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />}
+        >
           <Text style={[styles.title, rtl && styles.rtl]}>{translate(title)}</Text>
           {subtitle ? <Text style={[styles.subtitle, rtl && styles.rtl]}>{translate(subtitle)}</Text> : null}
           <View style={styles.body}>{children}</View>

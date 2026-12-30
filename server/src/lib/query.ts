@@ -1,6 +1,6 @@
 export function listQuery(query: Record<string, unknown>) {
   const page = Math.max(1, Number(query.page ?? 1) || 1);
-  const pageSize = Math.min(100, Math.max(5, Number(query.pageSize ?? 20) || 20));
+  const pageSize = Math.min(100, Math.max(5, Number(query.pageSize ?? 100) || 100));
   const search = String(query.search ?? "").trim();
   const sort = String(query.sort ?? "createdAt");
   const dir = String(query.dir ?? "desc") === "asc" ? ("asc" as const) : ("desc" as const);

@@ -15,18 +15,24 @@ export default function EventsScreen() {
   const [events, setEvents] = useState<Awaited<ReturnType<typeof api.publicEvents>>["events"]>([]);
   const [posts, setPosts] = useState<Awaited<ReturnType<typeof api.publicHome>>["posts"]>([]);
 
-  useFocusEffect(
-    useCallback(() => {
-      api.publicEvents(language).then((result) => setEvents(result.events)).catch(() => undefined);
+  const loadEvents = useCallback(() => {
+    return Promise.all([
+      api.publicEvents(language).then((result) => setEvents(result.events)).catch(() => undefined),
       api
         .publicHome(language)
         .then((home) => setPosts(home.posts.filter((post) => post.contentType === "LIVESTREAM" || post.homeSection === "livestreams")))
-        .catch(() => undefined);
-    }, [language]),
+        .catch(() => undefined),
+    ]);
+  }, [language]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadEvents();
+    }, [loadEvents]),
   );
 
   return (
-    <Screen title="Events" subtitle="Published GBTF events and livestreams.">
+    <Screen title="Events" subtitle="Published GBTF events and livestreams." onRefresh={loadEvents}>
       {events.map((event) => (
         <Pressable key={event.id} style={styles.card}>
           {event.imageFileId ? <Image source={{ uri: `${API_URL}/files/${event.imageFileId}/thumb` }} style={styles.image} /> : null}
